@@ -89,6 +89,8 @@ python3.11 -B scripts/gemini_media.py image \
 
 文字分镜经用户确认后，基于已锁定的 `assets/` 定妆与场景母图，为**每一镜**生成 16:9 高清分镜关键帧（`1536×864` 或原生 2K 16:9）：
 
+- **每次切镜必须独立生成专属 Keyframe，严禁拿前镜尾帧硬接新机位**：不同景别/机位的镜头各自从自己的 16:9 Keyframe 构图出发；
+- **视觉中心核心道具尺寸规格强锁**：凡含多镜共用的核心道具（如书桌、兵器、工作台），提示词必须原样粘贴 `project.json` 中 `hero_props[].style_spec` 的尺寸、材质、造型与摆位描述，确保不同景别下大小与款式一致；
 - **优先使用本机配置的图像技能（如 `GPT Image` `1536x864 -q high` 传入本镜在场角色与场景参考图）**，或使用 `Nano Banana 3` `i2i`；
 - 已作为精确首帧的 2K 锚点图可直接复用到对应 `keyframes/KF_SHOT_XX.jpg`；
 - 全部 14 镜写入 `shots[].keyframe`（相对路径如 `"keyframes/KF_SHOT_02.png"`），逐张目检确认脸/服化/光影一致，将 `issue.status` 更新为 `"lookdev"`，跑 `validate_issue.py`（浏览器自动热更新）。
@@ -118,8 +120,9 @@ python3.11 -B scripts/gemini_media.py speech \
 **强制铁律**：
 1. 严格串行执行，开工前后查 `gflow credits --json` 核算真实扣费；
 2. **先试拍 `SHOT_01` 验收**，确认画质、无幻觉、扣费正常后再按幕串行拍其余镜头；
-3. 提示词末尾必写 `STRICTLY NO background music, NO musical instruments, NO singing`；
-4. 若账号已迁至 Flow 新版 composer，环境变量加 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`（或在 `film.json` 设 `flow.agent_composer: true`）。
+3. **切镜必须使用各自独立的 Keyframe 出发，不尝试拿上一镜尾帧去硬衔接新机位**（实测跨机位尾帧续接多半对不上；仅在同一锁定机位内做精细形变时才用首尾双帧）；
+4. 提示词中保留核心道具的尺寸、规格与样式锁词（`hero_props[].style_spec`），末尾必写 `STRICTLY NO background music, NO musical instruments, NO singing`；
+5. 若账号已迁至 Flow 新版 composer，环境变量加 `GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1`（或在 `film.json` 设 `flow.agent_composer: true`）。
 
 ```bash
 # 模式 A：单首帧图生视频（i2v，适合定场空镜、微距、单主镜头）
@@ -138,17 +141,13 @@ GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1 gflow video r2v \
   --out-file /path/to/issue/clips/SHOT_05.mp4 --json -- \
   "ONE continuous uncut FULL-SCREEN shot. <动作与表演>. STRICTLY NO background music."
 
-# 模式 C：首尾双帧插值（≤10s，攻克写汉字、精确形变与精准起飞）
+# 模式 C：同一锁定机位内的首尾双帧插值（≤10s，仅用于不切机位的精细形变/落笔，切镜禁用尾帧硬接）
 GFLOW_CLI_AGENT_CENTRIC_COMPOSER=1 gflow video i2v \
   --project <PROJECT_ID> --model omni-1.2-flash --aspect 16:9 --resolution 720p --duration 6 \
   --initial-frame /path/to/issue/assets/KEY_12B_START.jpg \
   --end-frame /path/to/issue/assets/KEY_12B_END.jpg \
   --out-file /path/to/issue/clips/SHOT_12B.mp4 --json -- \
-  "ONE continuous uncut FULL-SCREEN shot. <精准过渡>. STRICTLY NO background music."
-
-# 模式 D：尾帧无缝接力（先抽上一镜尾帧，再作为下一镜首位参考）
-python3.11 -B scripts/extract_last_frame.py /path/to/issue/clips/SHOT_08.mp4 \
-  -o /path/to/issue/production/tail_SHOT_08.jpg
+  "ONE continuous uncut FULL-SCREEN locked camera shot. <精准过渡>. STRICTLY NO background music."
 ```
 
 也可在 `production/film.json` 中声明完整镜头清单，统一用编排器规划与断点续传执行：

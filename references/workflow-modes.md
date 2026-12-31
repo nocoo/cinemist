@@ -75,6 +75,14 @@
     { "name": "暖黄烛光", "hex": "#E8A856" },
     { "name": "翡翠绿焦点", "hex": "#2E8B57" }
   ],
+  "hero_props": [
+    {
+      "id": "PROP_DESK",
+      "name": "古寺书案",
+      "dimensions": "150cm 宽 × 75cm 深 × 78cm 高，明式素面直腿长方条案",
+      "style_spec": "Weathered dark chestnut elm Ming-style rectangular desk (~150x75x78cm), straight square legs, matte grain; fixed tabletop layout: bronze candlestick left, stone inkstone center-left, white Xuan paper center-right."
+    }
+  ],
   "cast": [
     {
       "id": "VOICE_NARRATOR",

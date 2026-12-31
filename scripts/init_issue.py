@@ -114,6 +114,7 @@ def create_issue(
             {"name": "暖光点缀", "hex": "#E8A856"},
             {"name": "视觉焦点", "hex": "#2E8B57"},
         ],
+        "hero_props": [],
         "assets": [],
         "cast": [],
         "shots": [
