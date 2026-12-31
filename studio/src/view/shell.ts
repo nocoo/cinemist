@@ -52,7 +52,7 @@ export function renderSyncBadge(vm: ScreeningRoomViewModel): string {
     return `<span class="live-dot ok"></span><b><span class="hide-sm">LIVE SYNC · </span>已热更新</b>`;
   }
   const modeTag = import.meta.hot ? "LIVE" : "ONLINE";
-  return `<span class="live-dot"></span><b><span class="hide-sm">DI SCREENING STUDIO · </span>${modeTag}</b>`;
+  return `<span class="live-dot"></span><b><span class="hide-sm">CINEMIST STUDIO · </span>${modeTag}</b>`;
 }
 
 export function renderKbdHint(vm: ScreeningRoomViewModel): string {
@@ -125,7 +125,7 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
   if (vm.syncState === "error" && !vm.catalog && !vm.envelope) {
     return `<div class="fatal-shell">
       <div class="fatal-box corners">
-        <div class="cell-head"><span>DI STUDIO // CONNECTION ERROR</span><code class="mono">API/CATALOG</code></div>
+        <div class="cell-head"><span>CINEMIST 烟影 // CONNECTION ERROR</span><code class="mono">API/CATALOG</code></div>
         <h1>无法连接片库服务</h1>
         <p class="mono muted">${esc(vm.errorMessage)}</p>
         <button class="btn btn-signal" type="button" data-action="refresh">${ICONS.refresh} 重新连接片库</button>
@@ -136,7 +136,7 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
   if (!vm.catalog) {
     return `<div class="fatal-shell">
       <div class="fatal-box">
-        <div class="cell-head"><span>DI SCREENING STUDIO</span><code class="mono">BOOTING</code></div>
+        <div class="cell-head"><span>CINEMIST 烟影 // STUDIO</span><code class="mono">BOOTING</code></div>
         <p class="mono muted">正在扫描片库与每期独立 project.json 清单...</p>
       </div>
     </div>`;
@@ -167,14 +167,22 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
 
       <div class="nav-bar">
         <div class="brand-block">
-          <div class="stage-index lobby-mark"><span>DI</span></div>
+          <div class="brand-logo-box corners">
+            <picture>
+              <source srcset="/logo.webp" type="image/webp" />
+              <img class="brand-logo-img" src="/logo.png" alt="Cinemist 烟影" width="44" height="44" decoding="async" />
+            </picture>
+          </div>
           <div class="brand-text">
-            <div class="film-title-row">
-              <h1 class="film-title">剧目放映厅</h1>
-              <span class="stage-title-text">多期电影短片审片与母版档案库</span>
-              <span class="stage-code mono hide-lg">REPERTOIRE HALL // MULTI-ISSUE ARCHIVE</span>
+            <div class="film-title-row brand-title-row">
+              <h1 class="film-title brand-wordmark">
+                <span class="brand-en">Cinemist</span>
+                <span class="brand-cn">烟影</span>
+              </h1>
+              <span class="brand-etymology mono">Cine（电影）+ Mist（山岚雾气）</span>
+              <span class="stage-code mono hide-lg">REPERTOIRE HALL // 剧目放映厅</span>
             </div>
-            <div class="stage-sub">每一期完全由独立目录的 project.json 与私有素材动态渲染 · 点击院线海报进入当期全流程 DI 审片室</div>
+            <div class="stage-sub">剧目放映厅 · 多期 AI 电影短片审片与母版档案库 · 点击院线海报进入全流程 DI 审片室</div>
           </div>
         </div>
       </div>
@@ -211,9 +219,9 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
   return `<header class="console-top">
     <div class="telemetry-strip mono">
       <div class="tele-group">
-        <button class="tele-btn lobby-back-btn" type="button" data-action="go-lobby" title="返回多期剧目放映厅">${ICONS.chevronLeft} 片目大厅 (${vm.catalog.issues.length})</button>
-        <span class="tele-sep"></span>
-        <span class="tele-item" id="teleSync">${renderSyncBadge(vm)}</span>
+        <button class="tele-btn lobby-back-btn" type="button" data-action="go-lobby" title="返回 Cinemist（烟影）剧目放映厅">${ICONS.chevronLeft}<img class="tele-logo" src="/logo.webp" alt="" width="15" height="15" /><span>Cinemist 烟影</span><span class="tele-count">(${vm.catalog.issues.length})</span></button>
+        <span class="tele-sep hide-sm"></span>
+        <span class="tele-item hide-sm" id="teleSync">${renderSyncBadge(vm)}</span>
         <span class="tele-sep hide-md"></span>
         <span class="tele-item hide-md">ISSUE: <b>NO.${esc(issueNo)}${issueDate ? ` · ${esc(issueDate)}` : ""}</b> (${esc(projectDirName)})</span>
         <span class="tele-item hide-lg">FORMAT: <b>${esc(project.aspect || "16:9")} · ${project.fps || 24}.000 FPS · ${esc(project.duration_target || "—")}</b></span>

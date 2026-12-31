@@ -1,6 +1,6 @@
 # Cloudflare R2 + D1 + Workers 手动发布指南（经 `cf` CLI）
 
-本指南说明如何把 Movie Maker 多期剧目放映厅与 DI 审片室（`studio/`）和独立片库（`<films-library>/`）手动发布到 Cloudflare 三层架构：
+本指南说明如何把 **Cinemist（烟影）** 多期剧目放映厅与 DI 审片室（`studio/`）和独立片库（`<films-library>/`）手动发布到 Cloudflare 三层架构：
 
 - **重媒体（R2 + CDN）**：关键帧、定妆母图、试音 WAV、样片 MP4、成片母版、分轨 WAV、海报、抽帧表 → **Cloudflare R2**，经绑定的公共 CDN 域名直连，原生支持视频 `HTTP Range` 拖动。
 - **多期目录与分期元数据（D1）**：每期编译后的剧目摘要与完整分镜/素材详情（含 R2 CDN URL）存入 **Cloudflare D1**（`issues` 表，SQL 迁移见 `studio/migrations/0001_init.sql`）。新增期数时只需增量写入 R2 + D1，**无需把几十期 JSON 打包进 Worker 静态资源**，也为后续多人协同评审/评论表留出天然扩展位。
@@ -27,18 +27,19 @@
 
 ```json
 {
-  "worker_name": "movie-maker",
+  "worker_name": "cinemist",
   "domain": "studio.example.com",
-  "r2_bucket": "movie-maker",
+  "r2_bucket": "cinemist",
   "cdn_base": "https://cdn.example.com",
   "r2_prefix": "films",
-  "d1_name": "movie-maker",
+  "d1_name": "cinemist",
   "d1_id": "<your-d1-uuid>",
+  "only_mastered": true,
   "access_protection": false
 }
 ```
 
-命令行随时可用 `--worker-name`、`--domain`、`--bucket`、`--cdn-base`、`--prefix`、`--d1-name`、`--d1-id` 覆盖。
+命令行随时可用 `--worker-name`、`--domain`、`--bucket`、`--cdn-base`、`--prefix`、`--d1-name`、`--d1-id`、`--only-mastered` / `--include-wip` 覆盖。开启 `only_mastered: true` 后，本地正在制作中的 WIP 期数（`issue.status != "mastered"`）会被自动跳过，不会推送到线上。
 
 ---
 
@@ -54,7 +55,7 @@ studio/node_modules/.bin/cf --version
 studio/node_modules/.bin/cf auth status
 
 # 若尚未创建 D1 数据库，先创建并把返回的 uuid 填入 .cf-publish.json 的 d1_id
-studio/node_modules/.bin/cf d1 create --name movie-maker
+studio/node_modules/.bin/cf d1 create --name cinemist
 ```
 
 ### 2. 预演分类、D1 迁移检查与 Build Output v1（零远端写入）
@@ -75,6 +76,7 @@ python3.11 -B scripts/publish_cf.py /path/to/films
 - **仅新加一期内容（前端 UI 没改）**：`python3.11 -B scripts/publish_cf.py /path/to/films --skip-worker`（只传新期 R2 + 写 D1，线上立即可见！）
 - **仅改了前端 UI 或 Worker 代码（媒体与数据未变）**：`python3.11 -B scripts/publish_cf.py /path/to/films --skip-r2 --skip-d1`
 - **强制重传 R2 / 强制重刷 D1**：`--force-r2` / `--force-d1`
+- **仅发布已成片期数 / 临时包含制作中期数**：`--only-mastered` / `--include-wip`
 - **删除 D1 中已从本地移除的期数**：`--prune-d1`
 
 ### 4. 线上冒烟验收

@@ -38,7 +38,7 @@ export default {
           return Response.json(
             {
               ok: true,
-              service: "movie-maker-studio",
+              service: "cinemist-studio",
               mode: env.STUDIO_MODE,
               storage: "d1+r2",
               cdn: env.MEDIA_CDN_BASE || null,

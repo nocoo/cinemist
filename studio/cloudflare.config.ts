@@ -2,10 +2,10 @@ import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig((ctx) => {
   const mode = ctx.mode ?? "production";
-  const workerName = process.env.MOVIE_WORKER_NAME?.trim() || "movie-maker";
+  const workerName = process.env.MOVIE_WORKER_NAME?.trim() || "cinemist";
   const customDomain = process.env.MOVIE_WORKER_DOMAIN?.trim() || "";
   const mediaCdnBase = process.env.MOVIE_CDN_BASE?.trim() || "";
-  const d1Name = process.env.MOVIE_D1_NAME?.trim() || "movie-maker";
+  const d1Name = process.env.MOVIE_D1_NAME?.trim() || "cinemist";
   const d1Id = process.env.MOVIE_D1_ID?.trim() || "";
   const isProd = mode === "production";
   const isTest = mode === "test";

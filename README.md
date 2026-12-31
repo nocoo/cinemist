@@ -1,6 +1,10 @@
-# Movie Maker · AI 电影短片双模式导演、多期放映厅与剪辑 Skill
+<p align="left">
+  <img src="logo.png" alt="Cinemist 烟影 Logo" width="76" />
+</p>
 
-> 从一句故事创意到 1080p24 套底高清母版、院线级 3:4 竖版海报、4×4 全片质检联系表与无损音频分轨——原生内置 **「自动一步出片」** 与 **「半自动轻量 Vite 多期放映厅 + DI 审片室」** 双工作流，每期仅凭一个独立 `project.json` 与自包含资源目录动态渲染，内置 JSON 与媒体完整性校验脚本，兼容 Google Flow（`gflow-cli`）与 Gemini API 双后端。
+# Cinemist（烟影）· Movie Maker
+
+> **Cinemist（烟影）= Cine（电影）+ Mist（山岚雾气）** —— 从一句故事创意到 1080p24 套底高清母版、院线级 3:4 竖版海报、4×4 全片质检联系表与无损音频分轨。原生内置 **「自动一步出片」** 与 **「半自动轻量 Vite 多期放映厅 + DI 审片室」** 双工作流，每期仅凭一个独立 `project.json` 与自包含资源目录动态渲染，内置 JSON 与媒体完整性校验脚本，兼容 Google Flow（`gflow-cli`）与 Gemini API 双后端。
 
 ![《绿衣女》90 秒 12 镜无对白东方志怪短片实测成片剧照：暖烛白宣纸「谢」字、翠绿小蜂振翅穿窗飞向冷月古刹](assets/showcase_lvyinv.jpg)
 
@@ -24,7 +28,7 @@
   5. **05 精剪与混录（`POST // FINE CUT & MIX`）**：24fps 精剪合版监看 + 无损分轨互斥独奏监听（`mix / dialogue / score / foley`）+ 院线海报与 4×4 抽帧检视。
   6. **06 母版交付（`DI // MASTERING`）**：套底母版终审、广播级 EBU R128 响度与帧率质检、制片台账与发行归档签核。
 - **严格校验脚本（`scripts/validate_issue.py`）**：一键校验单期或整个多期片库的 `project.json` Schema v1.0、资产交叉引用、目录隔离防越界、`ffprobe` 音视频/3:4 海报解码完整性与隐私防泄漏。
-- **Cloudflare R2 + D1 + Workers 手动发布（`scripts/publish_cf.py`）**：经锁定版 `cf` CLI 自动按 `project.json` 分类——重媒体增量传 R2（SHA-256 去重 + CDN `?v=` 版本戳）、多期目录与分镜元数据同步写入 D1（后续新增期数甚至无需重新打包 Worker）、纯 SPA + `/api/*` 部署至 Workers Static Assets，`production/` 与无损母版等中间产物自动留在本地不上传。
+- **Cloudflare R2 + D1 + Workers 手动发布（`scripts/publish_cf.py`）**：经锁定版 `cf` CLI 自动按 `project.json` 分类——重媒体与多规格响应式 WebP 缩略图增量传 R2（SHA-256 去重 + CDN `?v=` 版本戳）、多期目录与分镜元数据同步写入 D1（支持 `--only-mastered` 仅发布已成片期数、自动跳过制作中期数）、纯 SPA + 只读 `/api/*` 部署至 Workers Static Assets，`production/` 与无损母版等中间产物自动留在本地不上传。
 
 ### 2. 工业级电影制作方法论
 
@@ -89,6 +93,7 @@ bun --cwd studio test && bun --cwd studio run check
 
 ```text
 movie-maker/
+├── logo.png                      # Cinemist（烟影）品牌主视觉 Logo（1024×1024 透明底 PNG）
 ├── SKILL.md                      # 双模式、多期隔离契约与动态 DI 审片室核心规范
 ├── README.md                     # 中文项目说明与实测剧照展示
 ├── LICENSE                       # MIT License

@@ -582,6 +582,55 @@ class MovieTest(unittest.TestCase):
         self.assertTrue(all(item.action == "upload" for item in plan_forced.r2_items))
         self.assertEqual(plan_forced.d1_records[0].action, "upsert")
 
+        # Verify only_mastered skips WIP issues (e.g. status='casting') while keeping mastered issues
+        ep_wip = lib / "002-wip"
+        (ep_wip / "keyframes").mkdir(parents=True)
+        (ep_wip / "keyframes/KF_01.png").write_bytes(b"wip-kf")
+        (ep_wip / "project.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": "1.0",
+                    "id": "002-wip",
+                    "title": "制作中测试",
+                    "issue": {"number": "02", "date": "2026-12-31", "status": "casting"},
+                    "logline": "制作中，不应上生产",
+                    "aspect": "16:9",
+                    "palette": [{"name": "Mist", "hex": "#DCE6F2"}],
+                    "shots": [{"id": "SHOT_01", "scene": "开场", "duration": 6, "action": "测试", "keyframe": "keyframes/KF_01.png"}],
+                }
+            ),
+            encoding="utf-8",
+        )
+        plan_mastered_only = publish_cf.classify_library(
+            lib,
+            worker_name="demo-worker",
+            domain="studio.example.com",
+            r2_bucket="demo-bucket",
+            cdn_base="https://cdn.example.com",
+            r2_prefix="films",
+            d1_name="demo-db",
+            d1_id="00000000-0000-4000-8000-000000000001",
+            only_mastered=True,
+        )
+        self.assertEqual([r.issue_id for r in plan_mastered_only.d1_records], ["001-demo"])
+        self.assertEqual(len(plan_mastered_only.skipped_issues), 1)
+        self.assertEqual(plan_mastered_only.skipped_issues[0]["id"], "002-wip")
+        self.assertEqual(plan_mastered_only.skipped_issues[0]["status"], "casting")
+        self.assertFalse(any(i.issue_id == "002-wip" for i in plan_mastered_only.r2_items))
+
+        plan_all = publish_cf.classify_library(
+            lib,
+            worker_name="demo-worker",
+            domain="studio.example.com",
+            r2_bucket="demo-bucket",
+            cdn_base="https://cdn.example.com",
+            r2_prefix="films",
+            d1_name="demo-db",
+            d1_id="00000000-0000-4000-8000-000000000001",
+            only_mastered=False,
+        )
+        self.assertEqual(sorted(r.issue_id for r in plan_all.d1_records), ["001-demo", "002-wip"])
+
         # Real PNG/JPEG inputs should automatically produce responsive WebP/JPEG thumbnails
         if shutil.which("ffmpeg") and (shutil.which("cwebp") or shutil.which("magick")):
             real_lib = self.root / "real_img_lib"

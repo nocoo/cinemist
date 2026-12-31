@@ -296,12 +296,12 @@ export class ScreeningRoomViewModel {
 
   private updateTitle(): void {
     if (this.route === "lobby") {
-      document.title = "剧目放映厅 · Movie Maker DI Studio";
+      document.title = "Cinemist（烟影）· 剧目放映厅";
       return;
     }
-    const title = this.envelope?.project.title || "Movie Maker";
+    const title = this.envelope?.project.title || "Cinemist 烟影";
     const def = PHASE_MAP[this.activePhase];
-    document.title = `${def.index} ${def.shortLabel} · 《${title}》 DI 审片室`;
+    document.title = `${def.index} ${def.shortLabel} · 《${title}》 · Cinemist 烟影`;
   }
 
   setLobbyLayout(mode: LobbyLayoutMode): void {

@@ -6,26 +6,103 @@
   padding-bottom: 42px;
 }
 
-.lobby-mark {
-  background: var(--cyan-soft);
-  border-color: var(--cyan);
+.brand-logo-box {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 1px solid var(--line-strong);
+  background: radial-gradient(
+    circle at 68% 24%,
+    rgba(220, 230, 242, 0.24) 0%,
+    rgba(24, 32, 44, 0.92) 72%,
+    rgba(9, 13, 19, 0.98) 100%
+  );
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
-.lobby-mark::before,
-.lobby-mark::after {
-  border-color: var(--cyan);
+[data-theme="light"] .brand-logo-box {
+  background: radial-gradient(
+    circle at 68% 24%,
+    #ffffff 0%,
+    #eeece4 75%,
+    #dfdbd0 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(18, 22, 29, 0.06);
 }
-.lobby-mark span {
-  color: var(--cyan);
-  font-size: 19px;
+.brand-logo-box picture {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brand-title-row {
+  align-items: baseline;
+  gap: 10px;
+}
+
+.brand-wordmark {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  letter-spacing: 0.03em;
+}
+.brand-en {
+  font-family: var(--font-cond);
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--text);
+}
+.brand-cn {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--signal);
+}
+
+.brand-etymology {
+  font-size: 11px;
+  color: var(--text-2);
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  letter-spacing: 0.02em;
 }
 
 .lobby-back-btn {
   border-color: color-mix(in srgb, var(--cyan) 55%, var(--line-strong));
-  color: var(--cyan);
+  color: var(--text);
+  gap: 5px;
 }
 .lobby-back-btn:hover {
   border-color: var(--signal);
   color: var(--text);
+}
+.tele-logo {
+  width: 15px;
+  height: 15px;
+  border-radius: 2px;
+  object-fit: cover;
+  background: rgba(220, 230, 242, 0.18);
+  border: 1px solid var(--line-strong);
+  flex-shrink: 0;
+}
+[data-theme="light"] .tele-logo {
+  background: #ffffff;
+}
+.tele-count {
+  color: var(--cyan);
 }
 
 .lobby-search {
@@ -518,6 +595,27 @@
   }
   .lobby-search:focus {
     width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .brand-logo-box {
+    width: 38px;
+    height: 38px;
+  }
+  .brand-title-row {
+    gap: 4px 7px;
+  }
+  .brand-en {
+    font-size: 19px;
+  }
+  .brand-cn {
+    font-size: 15.5px;
+  }
+  .brand-etymology {
+    font-size: 10px;
+    padding: 1px 6px;
+    max-width: 100%;
   }
 }
 

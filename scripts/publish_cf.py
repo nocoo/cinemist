@@ -33,12 +33,12 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from validate_issue import check_isolated_path, discover_issue_dirs, validate_target
+from validate_issue import check_isolated_path, discover_issue_dirs, validate_issue
 
 STUDIO_DIR = Path(__file__).resolve().parents[1] / "studio"
 MIGRATIONS_DIR = STUDIO_DIR / "migrations"
@@ -162,6 +162,7 @@ class PublishPlan:
     r2_items: list[R2MediaItem]
     d1_records: list[D1IssueRecord]
     excluded_items: list[ExcludedFileItem]
+    skipped_issues: list[dict[str, str]] = field(default_factory=list)
 
 
 def sha256_file(path: Path) -> str:
@@ -477,6 +478,40 @@ def _parse_sort_num(issue_number: str) -> int | None:
         return None
 
 
+def select_issue_dirs(
+    library_root: Path,
+    *,
+    only_mastered: bool = False,
+) -> tuple[list[Path], list[dict[str, str]]]:
+    issue_dirs = discover_issue_dirs(library_root)
+    if not only_mastered:
+        return issue_dirs, []
+
+    selected: list[Path] = []
+    skipped: list[dict[str, str]] = []
+    for issue_dir in issue_dirs:
+        manifest_path = issue_dir / "project.json"
+        try:
+            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            selected.append(issue_dir)
+            continue
+        issue_meta = raw.get("issue") if isinstance(raw.get("issue"), dict) else {}
+        status = str(issue_meta.get("status") or "").strip()
+        if status == "mastered":
+            selected.append(issue_dir)
+        else:
+            skipped.append(
+                {
+                    "id": str(raw.get("id") or issue_dir.name),
+                    "dir_name": issue_dir.name,
+                    "title": str(raw.get("title") or issue_dir.name),
+                    "status": status or "unknown",
+                }
+            )
+    return selected, skipped
+
+
 def classify_library(
     library_root: Path,
     *,
@@ -485,15 +520,21 @@ def classify_library(
     r2_bucket: str,
     cdn_base: str,
     r2_prefix: str = "films",
-    d1_name: str = "movie-maker",
+    d1_name: str = "cinemist",
     d1_id: str = "",
     force_r2: bool = False,
     force_d1: bool = False,
     generate_thumbs: bool = True,
+    only_mastered: bool = False,
 ) -> PublishPlan:
     resolved_root = library_root.expanduser().resolve()
-    issue_dirs = discover_issue_dirs(resolved_root)
+    issue_dirs, skipped_issues = select_issue_dirs(resolved_root, only_mastered=only_mastered)
     if not issue_dirs:
+        if only_mastered and skipped_issues:
+            raise FileNotFoundError(
+                f"No mastered issues (issue.status == 'mastered') found in {resolved_root}; "
+                f"skipped {len(skipped_issues)} WIP issue(s)."
+            )
         raise FileNotFoundError(f"No project.json found in {resolved_root} or its immediate subdirectories")
 
     state = load_publish_state(resolved_root)
@@ -817,6 +858,7 @@ def classify_library(
         r2_items=all_r2,
         d1_records=all_d1,
         excluded_items=all_excluded,
+        skipped_issues=skipped_issues,
     )
 
 
@@ -1156,8 +1198,11 @@ def print_plan_report(
         cat_summary[item.category] = (cnt + 1, sz + item.size_bytes)
 
     mode_label = "DRY-RUN" if dry_run else "LIVE DEPLOY"
-    print(f"=== Movie Maker Cloudflare Publish [{mode_label}] ===", flush=True)
+    print(f"=== Cinemist Cloudflare Publish [{mode_label}] ===", flush=True)
     print(f"Library:   {plan.library_root} ({plan.issues_count} issue(s))", flush=True)
+    if plan.skipped_issues:
+        skipped_desc = ", ".join(f"{s['id']} ({s['status']})" for s in plan.skipped_issues)
+        print(f"Skipped:   {len(plan.skipped_issues)} WIP issue(s) excluded by only_mastered: {skipped_desc}", flush=True)
     print(f"Worker:    {plan.worker_name} -> https://{plan.domain or '<workers.dev>'} (Public / No Access)", flush=True)
     print(f"D1 DB:     {plan.d1_name} ({plan.d1_id or 'local'})", flush=True)
     print(f"R2 Bucket: {plan.r2_bucket} (prefix={plan.r2_prefix!r}) -> {plan.cdn_base}", flush=True)
@@ -1212,16 +1257,18 @@ def print_plan_report(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Classify and publish Movie Maker DI Screening Studio to Cloudflare R2 + D1 + Workers via cf CLI"
+        description="Classify and publish Cinemist DI Screening Studio to Cloudflare R2 + D1 + Workers via cf CLI"
     )
     parser.add_argument("library", help="Film library root directory (or single issue folder)")
     parser.add_argument("--bucket", default=None, help="R2 bucket name (overrides .cf-publish.json)")
     parser.add_argument("--cdn-base", default=None, help="Public R2 CDN origin, e.g. https://cdn.example.com")
-    parser.add_argument("--worker-name", default=None, help="Cloudflare Worker name (default: movie-maker)")
+    parser.add_argument("--worker-name", default=None, help="Cloudflare Worker name (default: cinemist)")
     parser.add_argument("--domain", default=None, help="Custom domain for Worker, e.g. studio.example.com")
     parser.add_argument("--prefix", default=None, help="R2 object key prefix (default: films)")
-    parser.add_argument("--d1-name", default=None, help="D1 database name (default: movie-maker)")
+    parser.add_argument("--d1-name", default=None, help="D1 database name (default: cinemist)")
     parser.add_argument("--d1-id", default=None, help="D1 database UUID (overrides .cf-publish.json)")
+    parser.add_argument("--only-mastered", action="store_true", help="Publish only mastered issues (issue.status == 'mastered')")
+    parser.add_argument("--include-wip", action="store_true", help="Include WIP issues even when .cf-publish.json sets only_mastered=true")
     parser.add_argument("--dry-run", action="store_true", help="Classify, check migrations, build, and run cf deploy --dry-run (no remote writes)")
     parser.add_argument("--skip-r2", action="store_true", help="Skip R2 media upload")
     parser.add_argument("--skip-d1", action="store_true", help="Skip D1 migrations & issue upserts")
@@ -1238,13 +1285,14 @@ def main() -> None:
     library_root = Path(args.library).expanduser().resolve()
     local_cfg = load_local_config(library_root)
 
-    worker_name = (args.worker_name or os.environ.get("MOVIE_WORKER_NAME") or local_cfg.get("worker_name") or "movie-maker").strip()
+    worker_name = (args.worker_name or os.environ.get("MOVIE_WORKER_NAME") or local_cfg.get("worker_name") or "cinemist").strip()
     domain = (args.domain if args.domain is not None else os.environ.get("MOVIE_WORKER_DOMAIN", local_cfg.get("domain", ""))).strip()
     r2_bucket = (args.bucket or os.environ.get("MOVIE_R2_BUCKET") or local_cfg.get("r2_bucket") or "").strip()
     cdn_base = (args.cdn_base or os.environ.get("MOVIE_CDN_BASE") or local_cfg.get("cdn_base") or "").strip()
     r2_prefix = (args.prefix if args.prefix is not None else os.environ.get("MOVIE_R2_PREFIX", local_cfg.get("r2_prefix", "films"))).strip()
-    d1_name = (args.d1_name or os.environ.get("MOVIE_D1_NAME") or local_cfg.get("d1_name") or "movie-maker").strip()
+    d1_name = (args.d1_name or os.environ.get("MOVIE_D1_NAME") or local_cfg.get("d1_name") or "cinemist").strip()
     d1_id = (args.d1_id or os.environ.get("MOVIE_D1_ID") or local_cfg.get("d1_id") or "").strip()
+    only_mastered = False if args.include_wip else (True if args.only_mastered else bool(local_cfg.get("only_mastered", False)))
 
     if not cdn_base:
         raise SystemExit("ERROR: --cdn-base (or cdn_base in .cf-publish.json) is required, e.g. https://cdn.example.com")
@@ -1254,12 +1302,34 @@ def main() -> None:
         raise SystemExit("ERROR: --d1-id (or d1_id in .cf-publish.json) is required unless both --skip-d1 and --skip-worker are set")
 
     if not args.skip_validate:
-        report = validate_target(library_root, skip_media=False, probe_media=True)
-        if not report["ok"]:
+        selected_dirs, skipped_wip = select_issue_dirs(library_root, only_mastered=only_mastered)
+        if not selected_dirs:
+            msg = (
+                f"ERROR: No mastered issues found in {library_root} (skipped {len(skipped_wip)} WIP issue(s))."
+                if only_mastered and skipped_wip
+                else f"ERROR: No project.json found in {library_root} or its immediate subdirectories."
+            )
+            raise SystemExit(msg)
+        results = [validate_issue(d, skip_media=False, probe_media=True) for d in selected_dirs]
+        lib_errors: list[str] = []
+        seen_ids: dict[str, str] = {}
+        seen_nums: dict[str, str] = {}
+        for item in results:
+            iid = item.get("id")
+            if iid:
+                if iid in seen_ids:
+                    lib_errors.append(f"Duplicate issue id {iid!r} in {seen_ids[iid]} and {item['issue_dir']}")
+                seen_ids[iid] = item["issue_dir"]
+            inum = item.get("issue_number")
+            if inum:
+                if inum in seen_nums:
+                    lib_errors.append(f"Duplicate issue.number {inum!r} in {seen_nums[inum]} and {item['issue_dir']}")
+                seen_nums[inum] = item["issue_dir"]
+        if lib_errors or not all(item["ok"] for item in results):
             print("ERROR: Library failed validate_issue.py gate; fix errors before publishing:", file=sys.stderr)
-            for err in report["errors"]:
+            for err in lib_errors:
                 print(f"  [LIBRARY] {err}", file=sys.stderr)
-            for item in report["issues"]:
+            for item in results:
                 for err in item["errors"]:
                     print(f"  [{item.get('id') or item['issue_dir']}] {err}", file=sys.stderr)
             raise SystemExit(1)
@@ -1276,6 +1346,7 @@ def main() -> None:
         force_r2=args.force_r2,
         force_d1=args.force_d1,
         generate_thumbs=not args.no_thumbs,
+        only_mastered=only_mastered,
     )
 
     if not args.as_json:
@@ -1334,6 +1405,7 @@ def main() -> None:
                     "d1_name": plan.d1_name,
                     "d1_id": plan.d1_id,
                     "issues_count": plan.issues_count,
+                    "skipped_issues": plan.skipped_issues,
                     "r2_items": [asdict(i) for i in plan.r2_items],
                     "d1_records": [
                         {k: v for k, v in asdict(r).items() if k not in {"summary_json", "detail_json"}}
