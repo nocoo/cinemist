@@ -1,4 +1,4 @@
-import { PHASE_MAP, PHASES, type PhaseKey } from "../model/phases";
+import { PHASE_MAP, PHASES } from "../model/phases";
 import type { ScreeningRoomViewModel } from "../viewmodel/screeningRoomVM";
 import { renderDailiesView } from "./dailiesView";
 import { esc, ICONS } from "./html";
@@ -51,17 +51,30 @@ export function renderSyncBadge(vm: ScreeningRoomViewModel): string {
   return `<span class="live-dot"></span><b>DI SCREENING STUDIO · LIVE</b>`;
 }
 
-export function renderKbdHint(phase: PhaseKey): string {
+export function renderKbdHint(vm: ScreeningRoomViewModel): string {
+  const phase = vm.activePhase;
   if (phase === "script") {
-    return `直接点击单元格改写分镜 · 改完点击右侧「复制本阶段修改单」`;
+    if (vm.scriptLayout === "console") {
+      return `<span class="kbd">↑</span><span class="kbd">↓</span> 切镜 · <span class="kbd">←</span><span class="kbd">→</span> 切工序 · <span class="kbd">G</span> 辅助线 · <span class="kbd">F</span> 灯箱 · <span class="kbd">1-4</span> 签核`;
+    }
+    if (vm.scriptLayout === "wall") {
+      return `<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> 网格移动焦点 · <span class="kbd">Enter</span> 灯箱 · <span class="kbd">1-4</span> 签核 · <span class="kbd">[</span><span class="kbd">]</span> 切工序`;
+    }
+    return `直接点击单元格改写分镜 · <span class="kbd">[</span><span class="kbd">]</span> 切换制片工序`;
   }
   if (phase === "lookdev") {
-    return `<span class="kbd">←</span><span class="kbd">→</span> 切图 · <span class="kbd">G</span> 辅助线 · <span class="kbd">F</span> 灯箱 · <span class="kbd">1-4</span> 签核`;
+    if (vm.lookdevLayout === "wall") {
+      return `<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> 网格移动焦点 · <span class="kbd">Enter</span> 灯箱 · <span class="kbd">1-4</span> 签核 · <span class="kbd">[</span><span class="kbd">]</span> 切工序`;
+    }
+    return `<span class="kbd">↑</span><span class="kbd">↓</span> 切图 · <span class="kbd">←</span><span class="kbd">→</span> 切工序 · <span class="kbd">G</span> 辅助线 · <span class="kbd">F</span> 灯箱 · <span class="kbd">1-4</span> 签核`;
   }
   if (phase === "dailies") {
-    return `<span class="kbd">Space</span> 播停 · <span class="kbd">←</span><span class="kbd">→</span> 切镜 · <span class="kbd">G</span> 辅助线 · <span class="kbd">1-4</span> 签核`;
+    if (vm.dailiesLayout === "wall") {
+      return `<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> 网格移动焦点 · <span class="kbd">Enter</span> 播停 · <span class="kbd">1-4</span> 签核 · <span class="kbd">[</span><span class="kbd">]</span> 切工序`;
+    }
+    return `<span class="kbd">↑</span><span class="kbd">↓</span> 切镜 · <span class="kbd">←</span><span class="kbd">→</span> 步进1s(Shift逐帧) · <span class="kbd">Space</span> 播停 · <span class="kbd">[</span><span class="kbd">]</span> 切工序 · <span class="kbd">1-4</span> 签核`;
   }
-  return `<span class="kbd">Space</span> 播停 · <span class="kbd">G</span> 2.39:1 辅助线 · 点击分轨自动互斥独奏`;
+  return `<span class="kbd">←</span><span class="kbd">→</span> 步进1s(Shift逐帧) · <span class="kbd">Space</span> 播停 · <span class="kbd">[</span><span class="kbd">]</span> 切工序 · <span class="kbd">G</span> 辅助线`;
 }
 
 export function renderActiveStage(vm: ScreeningRoomViewModel): string {
@@ -80,13 +93,16 @@ export function renderActiveStage(vm: ScreeningRoomViewModel): string {
 }
 
 function renderSharedOverlays(vm: ScreeningRoomViewModel): string {
+  const multi = vm.lightboxGallery.length > 1;
   return `<div class="lightbox${vm.lightbox ? " open" : ""}" id="lightbox" role="dialog" aria-modal="true" aria-label="全屏光学灯箱">
     <div class="lightbox-frame corners">
       <img id="lbImg" src="${esc(vm.lightbox?.src || "")}" alt="${esc(vm.lightbox?.caption || "")}" />
     </div>
     <div class="lightbox-bar mono">
+      <button class="btn btn-ghost" id="lbPrev" type="button" data-action="step-lightbox" data-delta="-1"${multi ? "" : " hidden"}>${ICONS.chevronLeft} ←</button>
       <span id="lbCap">${esc(vm.lightbox?.caption || "")}</span>
       <span class="muted" id="lbMeta">${esc(vm.lightbox?.meta || "")}</span>
+      <button class="btn btn-ghost" id="lbNext" type="button" data-action="step-lightbox" data-delta="1"${multi ? "" : " hidden"}>→ ${ICONS.chevronRight}</button>
       <button class="btn btn-ghost" type="button" data-action="close-lightbox">ESC 关闭灯箱</button>
     </div>
   </div>
@@ -233,7 +249,7 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
         ${ICONS.chevronLeft}
         <span id="prevPhaseLbl">${prevPhase ? `返回：${PHASE_MAP[prevPhase].index} ${PHASE_MAP[prevPhase].shortLabel}` : "已是首道工序"}</span>
       </button>
-      <span class="kbd-hint mono" id="kbdHint">${renderKbdHint(vm.activePhase)}</span>
+      <span class="kbd-hint mono" id="kbdHint">${renderKbdHint(vm)}</span>
     </div>
     <div class="dock-right">
       <button class="btn btn-ghost${hasDirNote ? " has-dot" : ""}" id="directorNoteBtn" type="button" data-action="toggle-director-note">

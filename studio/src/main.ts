@@ -10,9 +10,10 @@ import {
   type PhaseKey,
 } from "./model/phases";
 import { renderDailiesSlateInner } from "./view/dailiesView";
-import { fmtTimecode, ICONS } from "./view/html";
+import { esc, fmtTimecode, ICONS, renderOpticalGuide } from "./view/html";
 import { renderLobbyContent } from "./view/lobbyView";
 import { renderLookdevInspectorInner } from "./view/lookdevView";
+import { renderScriptInspectorInner } from "./view/scriptView";
 import {
   renderActiveStage,
   renderAppShell,
@@ -23,10 +24,77 @@ import {
 import {
   ScreeningRoomViewModel,
   type ChangeReason,
+  type LightboxPayload,
 } from "./viewmodel/screeningRoomVM";
 
 const vm = new ScreeningRoomViewModel();
 const root = document.getElementById("app")!;
+
+function getStageLightboxGallery(): LightboxPayload[] {
+  const project = vm.envelope?.project;
+  if (!project) return [];
+  if (vm.activePhase === "script") {
+    return (project.shots ?? [])
+      .filter((s) => Boolean(s.keyframe_src))
+      .map((s) => ({
+        src: s.keyframe_src!,
+        caption: `${s.id} · ${s.scene || ""} (分镜关键帧)`,
+        meta: `${s.shot_size || ""} · ${s.camera || ""}`.trim(),
+      }));
+  }
+  if (vm.activePhase === "lookdev") {
+    return (project.assets ?? [])
+      .filter((a) => Boolean(a.src))
+      .map((a) => ({
+        src: a.src!,
+        caption: `${a.id} · ${a.role || ""}`,
+        meta: a.model || "",
+      }));
+  }
+  return [];
+}
+
+function measureGridColumns(grid: HTMLElement): number {
+  const cards = [...grid.querySelectorAll<HTMLElement>("[data-grid-card]")];
+  if (cards.length <= 1) return 1;
+  const firstTop = Math.round(cards[0].getBoundingClientRect().top);
+  let cols = 0;
+  for (const card of cards) {
+    if (
+      Math.abs(Math.round(card.getBoundingClientRect().top) - firstTop) <= 8
+    ) {
+      cols += 1;
+    } else {
+      break;
+    }
+  }
+  return Math.max(1, cols);
+}
+
+function applyGridFocus(grid: HTMLElement, nextIdx: number): void {
+  const cards = [...grid.querySelectorAll<HTMLElement>("[data-grid-card]")];
+  if (cards.length === 0) return;
+  const clamped = Math.max(0, Math.min(cards.length - 1, nextIdx));
+  vm.focusedGridIdx = clamped;
+  cards.forEach((card, i) => {
+    card.classList.toggle("kbd-focus", i === clamped);
+  });
+  cards[clamped].scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function seekVideo(
+  player: HTMLVideoElement,
+  deltaSec: number,
+  tcElId: string,
+): void {
+  const dur = Number.isFinite(player.duration)
+    ? player.duration
+    : Number.POSITIVE_INFINITY;
+  const next = Math.max(0, Math.min(dur, player.currentTime + deltaSec));
+  player.currentTime = next;
+  const tc = document.getElementById(tcElId);
+  if (tc) tc.textContent = fmtTimecode(next);
+}
 
 function bindStageMediaEvents(): void {
   if (vm.route !== "film") return;
@@ -108,7 +176,7 @@ function patchChrome(): void {
   if (subEl) subEl.textContent = def.subtitle;
   if (progEl) progEl.innerHTML = `SIGN-OFF: <b>${prog.done}/${prog.total}</b>`;
   if (conduitEl) conduitEl.innerHTML = renderConduitItems(vm);
-  if (kbdEl) kbdEl.innerHTML = renderKbdHint(vm.activePhase);
+  if (kbdEl) kbdEl.innerHTML = renderKbdHint(vm);
 
   const prev = vm.getAdjacentPhase(-1);
   const next = vm.getAdjacentPhase(1);
@@ -181,7 +249,7 @@ function patchReviewStates(): void {
 
   for (const cell of document.querySelectorAll<HTMLElement>("[data-fs-id]")) {
     const id = cell.dataset.fsId ?? "";
-    const opt = getDecisionOption("dailies", vm.getDecision(id, "dailies"));
+    const opt = getDecisionOption(phase, vm.getDecision(id, phase));
     cell.dataset.tone = opt?.tone ?? "";
   }
 
@@ -193,6 +261,63 @@ function patchReviewStates(): void {
 }
 
 function patchSelection(): void {
+  if (vm.activePhase === "script" && vm.scriptLayout === "console") {
+    const shots = vm.envelope?.project.shots ?? [];
+    const active = shots[vm.selectedScriptIdx];
+    if (!active) return;
+
+    const code = document.getElementById("scriptHeroCode");
+    const scene = document.getElementById("scriptHeroScene");
+    const meta = document.getElementById("scriptHeroMeta");
+    const frame = document.getElementById("scriptHeroFrame");
+    const zoomBtn = document.getElementById(
+      "scriptZoomBtn",
+    ) as HTMLButtonElement | null;
+    const inspector = document.getElementById("scriptInspector");
+
+    if (code) code.textContent = active.id;
+    if (scene) scene.textContent = active.scene || "";
+    if (meta) {
+      meta.textContent = `${active.timecode || ""} · ${active.duration || ""}S · ${active.shot_size || ""}`;
+    }
+    if (frame) {
+      frame.innerHTML = `${
+        active.keyframe_src
+          ? `<img id="scriptHeroImg" src="${esc(active.keyframe_src)}" alt="${esc(active.id)} 分镜关键帧" data-action="lightbox" data-src="${esc(active.keyframe_src)}" data-cap="${esc(active.id)} · ${esc(active.scene || "")} (分镜关键帧)" data-meta="${esc(active.shot_size || "")} · ${esc(active.camera || "")}" />`
+          : `<div class="keyframe-pending-hero mono muted">KEYFRAME PENDING // 分镜文字确认后生成关键帧</div>`
+      }${renderOpticalGuide(vm.opticalGuideOn)}`;
+    }
+    if (zoomBtn) {
+      zoomBtn.disabled = !active.keyframe_src;
+      zoomBtn.dataset.src = active.keyframe_src || "";
+      zoomBtn.dataset.cap = `${active.id} · ${active.scene || ""} (分镜关键帧)`;
+      zoomBtn.dataset.meta = `${active.shot_size || ""} · ${active.camera || ""}`;
+    }
+    if (inspector) {
+      inspector.innerHTML = renderScriptInspectorInner(vm, active);
+    }
+    for (const item of document.querySelectorAll<HTMLElement>(
+      "#scriptRail .rail-item",
+    )) {
+      const idx = Number(item.dataset.idx);
+      const isAct = idx === vm.selectedScriptIdx;
+      item.classList.toggle("active", isAct);
+      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    for (const cell of document.querySelectorAll<HTMLElement>(
+      "#scriptFilmstrip .fs-cell",
+    )) {
+      cell.classList.toggle(
+        "active",
+        Number(cell.dataset.idx) === vm.selectedScriptIdx,
+      );
+    }
+    const counter = document.querySelector(".pane-rail .pane-head code");
+    if (counter)
+      counter.textContent = `${vm.selectedScriptIdx + 1}/${shots.length}`;
+    return;
+  }
+
   if (vm.activePhase === "lookdev" && vm.lookdevLayout === "console") {
     const assets = vm.envelope?.project.assets ?? [];
     const active = assets[vm.selectedLookdevIdx];
@@ -305,14 +430,24 @@ function patchLightbox(): void {
   const img = document.getElementById("lbImg") as HTMLImageElement | null;
   const cap = document.getElementById("lbCap");
   const meta = document.getElementById("lbMeta");
+  const prevBtn = document.getElementById("lbPrev");
+  const nextBtn = document.getElementById("lbNext");
   if (!lb) return;
   lb.classList.toggle("open", Boolean(vm.lightbox));
+  const multi = vm.lightboxGallery.length > 1;
+  if (prevBtn) prevBtn.hidden = !multi;
+  if (nextBtn) nextBtn.hidden = !multi;
   if (vm.lightbox) {
     if (img) {
       img.src = vm.lightbox.src;
       img.alt = vm.lightbox.caption;
     }
-    if (cap) cap.textContent = vm.lightbox.caption;
+    if (cap) {
+      const counter = multi
+        ? `[${vm.lightboxIdx + 1}/${vm.lightboxGallery.length}] `
+        : "";
+      cap.textContent = `${counter}${vm.lightbox.caption}`;
+    }
     if (meta) meta.textContent = vm.lightbox.meta || "";
   }
 }
@@ -454,9 +589,13 @@ root.addEventListener("click", (ev) => {
     case "toggle-director-note":
       vm.toggleDirectorNoteDrawer();
       break;
-    case "script-layout":
-      vm.setScriptLayout(target.dataset.val === "sheet" ? "sheet" : "grid");
+    case "script-layout": {
+      const val = target.dataset.val;
+      if (val === "console" || val === "wall" || val === "sheet") {
+        vm.setScriptLayout(val);
+      }
       break;
+    }
     case "script-filter": {
       const val = target.dataset.val;
       if (
@@ -474,6 +613,14 @@ root.addEventListener("click", (ev) => {
       break;
     case "dailies-layout":
       vm.setDailiesLayout(target.dataset.val === "wall" ? "wall" : "console");
+      break;
+    case "select-script":
+      vm.selectScript(Number(target.dataset.idx));
+      break;
+    case "step-script":
+      vm.selectScript(
+        vm.selectedScriptIdx + (Number(target.dataset.delta) || 1),
+      );
       break;
     case "select-lookdev":
       vm.selectLookdev(Number(target.dataset.idx));
@@ -517,14 +664,22 @@ root.addEventListener("click", (ev) => {
     case "lightbox": {
       const src = target.dataset.src ?? "";
       if (src) {
-        vm.openLightbox({
-          src,
-          caption: target.dataset.cap ?? "",
-          meta: target.dataset.meta ?? "",
-        });
+        const gallery = getStageLightboxGallery();
+        const inGallery = gallery.some((g) => g.src === src);
+        vm.openLightbox(
+          {
+            src,
+            caption: target.dataset.cap ?? "",
+            meta: target.dataset.meta ?? "",
+          },
+          inGallery ? gallery : undefined,
+        );
       }
       break;
     }
+    case "step-lightbox":
+      vm.stepLightbox(Number(target.dataset.delta) < 0 ? -1 : 1);
+      break;
     case "close-lightbox":
       vm.closeLightbox();
       break;
@@ -552,35 +707,171 @@ root.addEventListener("input", (ev) => {
   }
 });
 
-// Keyboard shortcuts
+// Spatial 2D Directional Keyboard Control (True Up/Down vs Left/Right)
 window.addEventListener("keydown", (ev) => {
-  if (ev.key === "Escape" && vm.lightbox) {
-    vm.closeLightbox();
+  // 1. Lightbox takes priority: Left/Right flips images horizontally, ESC closes
+  if (vm.lightbox) {
+    if (ev.key === "Escape") {
+      ev.preventDefault();
+      vm.closeLightbox();
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      vm.stepLightbox(-1);
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      vm.stepLightbox(1);
+    }
     return;
   }
-  if (vm.route !== "film") return;
+
   const active = document.activeElement;
   if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA"))
     return;
 
-  if (ev.key.toLowerCase() === "g") {
-    vm.toggleOpticalGuide();
+  // 2. Universal phase switching via [ / ] or Alt + Left/Right
+  if (vm.route === "film") {
+    if (ev.key === "[" || (ev.altKey && ev.key === "ArrowLeft")) {
+      ev.preventDefault();
+      vm.stepPhase(-1);
+      return;
+    }
+    if (ev.key === "]" || (ev.altKey && ev.key === "ArrowRight")) {
+      ev.preventDefault();
+      vm.stepPhase(1);
+      return;
+    }
+    if (ev.key.toLowerCase() === "g") {
+      vm.toggleOpticalGuide();
+      return;
+    }
+  }
+
+  // 3. 2D Grid / Wall views (Script Wall, Lookdev Wall, Dailies Wall, Lobby Poster Wall)
+  const grid = document.querySelector<HTMLElement>('[data-grid-nav="true"]');
+  if (grid) {
+    const cards = [...grid.querySelectorAll<HTMLElement>("[data-grid-card]")];
+    if (cards.length > 0) {
+      const cols = measureGridColumns(grid);
+      const hasFocus = cards.some((c) => c.classList.contains("kbd-focus"));
+      const cur = hasFocus ? vm.focusedGridIdx : -1;
+
+      if (ev.key === "ArrowRight") {
+        ev.preventDefault();
+        applyGridFocus(grid, cur < 0 ? 0 : cur + 1);
+        return;
+      }
+      if (ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        applyGridFocus(grid, cur < 0 ? 0 : cur - 1);
+        return;
+      }
+      if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        applyGridFocus(grid, cur < 0 ? 0 : cur + cols);
+        return;
+      }
+      if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        applyGridFocus(grid, cur < 0 ? 0 : cur - cols);
+        return;
+      }
+      if (ev.key === "Enter" && cur >= 0 && cur < cards.length) {
+        ev.preventDefault();
+        const card = cards[cur];
+        if (card.dataset.issueCard) {
+          void vm.openIssue(card.dataset.issueCard, "script");
+          return;
+        }
+        const img = card.querySelector<HTMLElement>('[data-action="lightbox"]');
+        if (img) {
+          img.click();
+          return;
+        }
+        const vid = card.querySelector<HTMLVideoElement>("video");
+        if (vid) {
+          if (vid.paused) void vid.play().catch(() => {});
+          else vid.pause();
+        }
+        return;
+      }
+      if (
+        vm.route === "film" &&
+        cur >= 0 &&
+        cur < cards.length &&
+        ["1", "2", "3", "4"].includes(ev.key)
+      ) {
+        const cardId = cards[cur].dataset.card;
+        const opt = PHASE_MAP[vm.activePhase].decisions[Number(ev.key) - 1];
+        if (cardId && opt) vm.setDecision(cardId, opt.value, vm.activePhase);
+        return;
+      }
+    }
+  }
+
+  if (vm.route !== "film") return;
+
+  // 4. Phase 01 Storyboard Console: Up/Down = vertical shot rail, Left/Right = horizontal phase switch
+  if (vm.activePhase === "script" && vm.scriptLayout === "console") {
+    const shots = vm.envelope?.project.shots ?? [];
+    if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      vm.selectScript(vm.selectedScriptIdx + 1);
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      vm.selectScript(vm.selectedScriptIdx - 1);
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      vm.stepPhase(1);
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      vm.stepPhase(-1);
+    } else if (ev.key.toLowerCase() === "f") {
+      const cur = shots[vm.selectedScriptIdx];
+      if (cur?.keyframe_src) {
+        vm.openLightbox(
+          {
+            src: cur.keyframe_src,
+            caption: `${cur.id} · ${cur.scene || ""} (分镜关键帧)`,
+            meta: `${cur.shot_size || ""} · ${cur.camera || ""}`,
+          },
+          getStageLightboxGallery(),
+        );
+      }
+    } else if (["1", "2", "3", "4"].includes(ev.key)) {
+      const opt = PHASE_MAP.script.decisions[Number(ev.key) - 1];
+      const cur = shots[vm.selectedScriptIdx];
+      if (opt && cur) vm.setDecision(cur.id, opt.value, "script");
+    }
     return;
   }
 
+  // 5. Phase 02 Lookdev Console: Up/Down = vertical asset rail, Left/Right = horizontal phase switch
   if (vm.activePhase === "lookdev" && vm.lookdevLayout === "console") {
     const assets = vm.envelope?.project.assets ?? [];
-    if (ev.key === "ArrowRight") vm.selectLookdev(vm.selectedLookdevIdx + 1);
-    else if (ev.key === "ArrowLeft")
+    if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      vm.selectLookdev(vm.selectedLookdevIdx + 1);
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
       vm.selectLookdev(vm.selectedLookdevIdx - 1);
-    else if (ev.key.toLowerCase() === "f") {
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      vm.stepPhase(1);
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      vm.stepPhase(-1);
+    } else if (ev.key.toLowerCase() === "f") {
       const cur = assets[vm.selectedLookdevIdx];
-      if (cur?.src)
-        vm.openLightbox({
-          src: cur.src,
-          caption: `${cur.id} · ${cur.role || ""}`,
-          meta: cur.model,
-        });
+      if (cur?.src) {
+        vm.openLightbox(
+          {
+            src: cur.src,
+            caption: `${cur.id} · ${cur.role || ""}`,
+            meta: cur.model,
+          },
+          getStageLightboxGallery(),
+        );
+      }
     } else if (["1", "2", "3", "4"].includes(ev.key)) {
       const opt = PHASE_MAP.lookdev.decisions[Number(ev.key) - 1];
       const cur = assets[vm.selectedLookdevIdx];
@@ -589,6 +880,7 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
 
+  // 6. Phase 03 Dailies Console: Up/Down = vertical reel queue, Left/Right = horizontal video seek
   if (vm.activePhase === "dailies" && vm.dailiesLayout === "console") {
     const player = document.getElementById(
       "dailiesPlayer",
@@ -598,10 +890,18 @@ window.addEventListener("keydown", (ev) => {
       ev.preventDefault();
       if (player.paused) void player.play().catch(() => {});
       else player.pause();
-    } else if (ev.key === "ArrowRight") {
+    } else if (ev.key === "ArrowDown") {
+      ev.preventDefault();
       vm.selectDailies(vm.selectedDailiesIdx + 1, true);
-    } else if (ev.key === "ArrowLeft") {
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
       vm.selectDailies(vm.selectedDailiesIdx - 1, true);
+    } else if (ev.key === "ArrowRight" && player) {
+      ev.preventDefault();
+      seekVideo(player, ev.shiftKey ? 1 / 24 : 1, "dailiesTC");
+    } else if (ev.key === "ArrowLeft" && player) {
+      ev.preventDefault();
+      seekVideo(player, ev.shiftKey ? -1 / 24 : -1, "dailiesTC");
     } else if (["1", "2", "3", "4"].includes(ev.key)) {
       const opt = PHASE_MAP.dailies.decisions[Number(ev.key) - 1];
       const cur = playable[vm.selectedDailiesIdx];
@@ -610,17 +910,22 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
 
-  if (
-    (vm.activePhase === "mixing" || vm.activePhase === "mastering") &&
-    ev.key === " "
-  ) {
+  // 7. Phase 04 & 05 Master Screening: Space = play/pause, Left/Right = horizontal video seek
+  if (vm.activePhase === "mixing" || vm.activePhase === "mastering") {
     const mv = document.getElementById(
       "masterVideo",
     ) as HTMLVideoElement | null;
-    if (mv) {
+    if (!mv) return;
+    if (ev.key === " ") {
       ev.preventDefault();
       if (mv.paused) void mv.play().catch(() => {});
       else mv.pause();
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      seekVideo(mv, ev.shiftKey ? 1 / 24 : 1, "masterTC");
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      seekVideo(mv, ev.shiftKey ? -1 / 24 : -1, "masterTC");
     }
   }
 });

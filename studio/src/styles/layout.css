@@ -26,8 +26,14 @@
 .tele-group {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
   min-width: 0;
+}
+.tele-group:first-child {
+  overflow: hidden;
+}
+.tele-group:last-child {
+  flex-shrink: 0;
 }
 
 .tele-item {
@@ -380,10 +386,13 @@
 }
 
 /* Responsive Breakpoints */
-@media (max-width: 1360px) {
+@media (max-width: 1620px) {
   .hide-xl {
     display: none;
   }
+}
+
+@media (max-width: 1360px) {
   .dossier-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

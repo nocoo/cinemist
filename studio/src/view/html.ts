@@ -53,6 +53,8 @@ export function renderDecisionDock(
 export const ICONS = {
   chevronLeft: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.2L5.2 8 10 12.8"/></svg>`,
   chevronRight: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.2L10.8 8 6 12.8"/></svg>`,
+  chevronUp: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 10L8 5.2 12.8 10"/></svg>`,
+  chevronDown: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 6L8 10.8 12.8 6"/></svg>`,
   check: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.5l3.5 3.5 7.5-8"/></svg>`,
   copy: `<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="4" width="8.5" height="9"/><path d="M5.5 4V2.5h8v9H11.5"/></svg>`,
   exportDoc: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3H3v10h10v-2M7 2h7v7M7 9l7-7"/></svg>`,

@@ -68,9 +68,9 @@ export function renderLookdevView(vm: ScreeningRoomViewModel): string {
 
   if (vm.lookdevLayout === "wall") {
     const cards = assets
-      .map((a) => {
+      .map((a, idx) => {
         const dec = vm.getDecision(a.id, "lookdev");
-        return `<article class="shot-card corners" data-card="${esc(a.id)}" data-decision="${esc(dec)}">
+        return `<article class="shot-card corners" data-grid-card="${idx}" data-card="${esc(a.id)}" data-decision="${esc(dec)}">
           <div class="card-head">
             <div class="card-id-wrap">
               <span class="card-code">${esc(a.id)}</span>
@@ -95,7 +95,7 @@ export function renderLookdevView(vm: ScreeningRoomViewModel): string {
         </article>`;
       })
       .join("");
-    return `<div class="phase-flow reveal">${toolbarHtml}<div class="fluid-grid cols-wall">${cards}</div></div>`;
+    return `<div class="phase-flow reveal">${toolbarHtml}<div class="fluid-grid cols-wall" data-grid-nav="true">${cards}</div></div>`;
   }
 
   const active = assets[vm.selectedLookdevIdx] ?? assets[0];
@@ -130,8 +130,8 @@ export function renderLookdevView(vm: ScreeningRoomViewModel): string {
             <span class="monitor-title" id="lookdevHeroRole">${esc(active.role || "")}</span>
           </div>
           <div class="tool-group">
-            <button class="btn-mini" type="button" data-action="step-lookdev" data-delta="-1">${ICONS.chevronLeft} 上一张</button>
-            <button class="btn-mini" type="button" data-action="step-lookdev" data-delta="1">下一张 ${ICONS.chevronRight}</button>
+            <button class="btn-mini" type="button" data-action="step-lookdev" data-delta="-1" title="快捷键 ↑">${ICONS.chevronUp} 上一张</button>
+            <button class="btn-mini" type="button" data-action="step-lookdev" data-delta="1" title="快捷键 ↓">${ICONS.chevronDown} 下一张</button>
             <button class="btn-mini" type="button" id="lookdevZoomBtn" data-action="lightbox" data-src="${esc(active.src || "")}" data-cap="${esc(active.id)} · ${esc(active.role || "")}" data-meta="${esc(active.model || "")}">${ICONS.expand} 全屏灯箱</button>
           </div>
         </div>

@@ -1,5 +1,5 @@
-import { getPrimaryApproveValue } from "../model/phases";
-import type { ShotItem } from "../model/types";
+import { getDecisionOption, getPrimaryApproveValue } from "../model/phases";
+import type { FilmProject, ShotItem } from "../model/types";
 import type { ScreeningRoomViewModel } from "../viewmodel/screeningRoomVM";
 import { esc, ICONS, renderDecisionDock, renderOpticalGuide } from "./html";
 
@@ -17,16 +17,21 @@ function filterShots(
   });
 }
 
-export function renderScriptView(vm: ScreeningRoomViewModel): string {
-  const project = vm.envelope?.project;
-  if (!project) return "";
+function shotScriptBadge(vm: ScreeningRoomViewModel, id: string): string {
+  const dec = vm.getDecision(id, "script");
+  const opt = getDecisionOption("script", dec);
+  if (!opt)
+    return `<span class="rail-badge mono" data-rail-st="${esc(id)}">待审</span>`;
+  return `<span class="rail-badge mono tone-${opt.tone}" data-rail-st="${esc(id)}">${esc(opt.code)}</span>`;
+}
 
-  const allShots = project.shots ?? [];
-  const visibleShots = filterShots(vm, allShots);
-  const keyframeCount = allShots.filter((s) => Boolean(s.keyframe_src)).length;
+function renderDossierMatrix(
+  project: FilmProject,
+  allShots: ShotItem[],
+  keyframeCount: number,
+): string {
   const models = Object.entries(project.models ?? {});
-
-  const dossierHtml = `<section class="dossier-strip">
+  return `<section class="dossier-strip">
     <div class="dossier-cell">
       <div class="cell-head"><span>STORY LOGLINE // 故事梗概</span><code class="mono">${esc(project.dialogue_mode || "CINEMA")}</code></div>
       <p class="dossier-copy">${esc(project.logline || project.intent || "")}</p>
@@ -68,39 +73,200 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
       }
     </div>
   </section>`;
+}
+
+export function renderScriptInspectorInner(
+  vm: ScreeningRoomViewModel,
+  shot: ShotItem,
+): string {
+  const dec = vm.getDecision(shot.id, "script");
+  return `<div class="inspector-stack" data-card="${esc(shot.id)}" data-decision="${esc(dec)}">
+    <div class="cell-head"><span>SCRIPT SLATE // 分镜脚本编辑</span><code class="mono">${esc(shot.timecode || "")} · ${esc(String(shot.mode || "R2V").toUpperCase())}</code></div>
+    <div class="inspector-title-block">
+      <div class="card-code">${esc(shot.id)}</div>
+      <h2 class="inspector-title">${esc(shot.scene || shot.id)}</h2>
+    </div>
+    <div class="field-row cols-3">
+      <div class="field"><label>时长 (SEC)</label><input class="mono" data-edit="${esc(shot.id)}" data-field="duration" value="${esc(vm.getEdit(shot.id, "duration", shot.duration))}" /></div>
+      <div class="field"><label>景别 (SHOT SIZE)</label><input data-edit="${esc(shot.id)}" data-field="shot_size" value="${esc(vm.getEdit(shot.id, "shot_size", shot.shot_size))}" /></div>
+      <div class="field"><label>运镜 (CAMERA)</label><input data-edit="${esc(shot.id)}" data-field="camera" value="${esc(vm.getEdit(shot.id, "camera", shot.camera))}" /></div>
+    </div>
+    <div class="field"><label>画面内容与动作（原地可改）</label><textarea rows="3" data-edit="${esc(shot.id)}" data-field="action">${esc(vm.getEdit(shot.id, "action", shot.action))}</textarea></div>
+    <div class="field"><label>光影与色彩氛围</label><textarea rows="2" data-edit="${esc(shot.id)}" data-field="lighting">${esc(vm.getEdit(shot.id, "lighting", shot.lighting))}</textarea></div>
+    <div class="field"><label>声音与环境拟音</label><textarea rows="2" data-edit="${esc(shot.id)}" data-field="audio">${esc(vm.getEdit(shot.id, "audio", shot.audio))}</textarea></div>
+    ${
+      shot.ref_previews?.length
+        ? `<div class="ref-compare-block">
+            <div class="field-kicker mono">LOOKDEV REFS // 关联定妆母图</div>
+            <div class="ref-strip">
+              ${shot.ref_previews
+                .map(
+                  (
+                    rp,
+                  ) => `<button class="ref-thumb" type="button" data-action="lightbox" data-src="${esc(rp.src)}" data-cap="${esc(shot.id)} 关联母图 · ${esc(rp.id)}" data-meta="LOOKDEV ANCHOR">
+                    <img src="${esc(rp.src)}" alt="" /><span>${esc(rp.id)}</span>
+                  </button>`,
+                )
+                .join("")}
+            </div>
+          </div>`
+        : shot.refs?.length
+          ? `<div class="spec-pills">${shot.refs.map((r) => `<span class="spec-pill">REF: ${esc(r)}</span>`).join("")}</div>`
+          : ""
+    }
+    <input class="note-box" data-note="${esc(shot.id)}" value="${esc(vm.getNote(shot.id, "script"))}" placeholder="本镜导演修改批注（可选）..." />
+    ${renderDecisionDock(vm, shot.id, "script")}
+  </div>`;
+}
+
+export function renderScriptView(vm: ScreeningRoomViewModel): string {
+  const project = vm.envelope?.project;
+  if (!project) return "";
+
+  const allShots = project.shots ?? [];
+  const keyframeCount = allShots.filter((s) => Boolean(s.keyframe_src)).length;
+  const dossierHtml = renderDossierMatrix(project, allShots, keyframeCount);
 
   const toolbarHtml = `<div class="stage-toolbar">
     <div class="tool-group">
       <span class="cond tool-title">STORYBOARD &amp; KEYFRAMES // 剧作分镜与关键帧 (${keyframeCount}/${allShots.length} 图)</span>
-      <div class="seg-group" role="tablist" aria-label="分镜筛选">
-        ${(
-          [
-            ["all", `全部 (${allShots.length})`],
-            ["pending", "待审"],
-            ["approved", "已定稿"],
-            ["flagged", "需修订"],
-          ] as const
-        )
-          .map(
-            ([key, label]) =>
-              `<button class="seg-btn${vm.scriptFilter === key ? " active" : ""}" type="button" data-action="script-filter" data-val="${key}">${label}</button>`,
-          )
-          .join("")}
-      </div>
+      ${
+        vm.scriptLayout !== "console"
+          ? `<div class="seg-group" role="tablist" aria-label="分镜筛选">
+              ${(
+                [
+                  ["all", `全部 (${allShots.length})`],
+                  ["pending", "待审"],
+                  ["approved", "已定稿"],
+                  ["flagged", "需修订"],
+                ] as const
+              )
+                .map(
+                  ([key, label]) =>
+                    `<button class="seg-btn${vm.scriptFilter === key ? " active" : ""}" type="button" data-action="script-filter" data-val="${key}">${label}</button>`,
+                )
+                .join("")}
+            </div>`
+          : ""
+      }
     </div>
     <div class="tool-group">
       <button class="seg-btn${vm.opticalGuideOn ? " active" : ""}" type="button" data-action="toggle-guide">${ICONS.frameGuide} 2.39:1 辅助线</button>
-      <div class="seg-group" role="tablist" aria-label="视图模式">
-        <button class="seg-btn${vm.scriptLayout === "grid" ? " active" : ""}" type="button" data-action="script-layout" data-val="grid">${ICONS.grid} 图文分镜墙</button>
+      <div class="seg-group" role="tablist" aria-label="分镜视图">
+        <button class="seg-btn${vm.scriptLayout === "console" ? " active" : ""}" type="button" data-action="script-layout" data-val="console">${ICONS.console} 分镜监看台</button>
+        <button class="seg-btn${vm.scriptLayout === "wall" ? " active" : ""}" type="button" data-action="script-layout" data-val="wall">${ICONS.grid} 图文分镜墙</button>
         <button class="seg-btn${vm.scriptLayout === "sheet" ? " active" : ""}" type="button" data-action="script-layout" data-val="sheet">${ICONS.sheet} 分镜表</button>
       </div>
     </div>
   </div>`;
 
+  if (allShots.length === 0) {
+    return `<div class="phase-flow reveal">${dossierHtml}${toolbarHtml}<div class="empty-panel">当前项目尚未写入分镜头脚本。</div></div>`;
+  }
+
+  // =========================================================================
+  // VIEW 1 (DEFAULT): FULL-BLEED 3-PANE DI STORYBOARD CONSOLE
+  // =========================================================================
+  if (vm.scriptLayout === "console") {
+    const active = allShots[vm.selectedScriptIdx] ?? allShots[0];
+    const totalSec =
+      allShots.reduce((acc, s) => acc + (Number(s.duration) || 6), 0) || 1;
+    const swatches = (project.palette ?? [])
+      .map(
+        (c) =>
+          `<span class="tele-swatch" style="background:${esc(c.hex)}" title="${esc(c.name)} ${esc(c.hex)}"></span>`,
+      )
+      .join("");
+
+    const railHtml = allShots
+      .map(
+        (
+          s,
+          idx,
+        ) => `<button class="rail-item${idx === vm.selectedScriptIdx ? " active" : ""}" type="button" data-action="select-script" data-idx="${idx}" data-rail-id="${esc(s.id)}">
+          ${s.keyframe_src ? `<img class="rail-thumb" src="${esc(s.keyframe_src)}" alt="" loading="lazy" />` : `<div class="rail-thumb empty"></div>`}
+          <div class="rail-info">
+            <div class="rail-id">${esc(s.id)} · ${esc(s.duration || "")}S</div>
+            <div class="rail-sub">${esc(s.scene || "")}</div>
+          </div>
+          ${shotScriptBadge(vm, s.id)}
+        </button>`,
+      )
+      .join("");
+
+    const filmstripHtml = allShots
+      .map((s, idx) => {
+        const weight = Math.max(1, Number(s.duration) || 6);
+        const dec = vm.getDecision(s.id, "script");
+        const opt = getDecisionOption("script", dec);
+        return `<button class="fs-cell${idx === vm.selectedScriptIdx ? " active" : ""}" type="button" data-action="select-script" data-idx="${idx}" data-fs-id="${esc(s.id)}" data-tone="${opt?.tone ?? ""}" style="flex:${weight} 1 0;min-width:0;" title="${esc(s.id)} · ${esc(s.scene || "")} (${esc(s.duration || "")}s)">
+          <span>${esc(s.id.replace(/^SHOT_/, ""))}</span>
+        </button>`;
+      })
+      .join("");
+
+    const foldBar = `<details class="dossier-fold">
+      <summary>
+        <span class="fold-left"><strong class="cond cyan">PROJECT DOSSIER</strong><span class="fold-logline">${esc(project.logline || "")}</span></span>
+        <span class="fold-right mono">${swatches}<span>${allShots.length} SHOTS · ${keyframeCount}/${allShots.length} KF</span><span class="muted">展开完整制片档案 ▾</span></span>
+      </summary>
+      ${dossierHtml}
+    </details>`;
+
+    return `<div class="phase-console reveal">
+      ${toolbarHtml}
+      ${foldBar}
+      <div class="console-grid layout-3pane">
+        <aside class="pane-rail">
+          <div class="pane-head"><span>SHOT LIST // 分镜序列</span><code class="mono">${vm.selectedScriptIdx + 1}/${allShots.length}</code></div>
+          <div class="rail-scroll" id="scriptRail">${railHtml}</div>
+        </aside>
+        <section class="pane-monitor">
+          <div class="monitor-top">
+            <div class="card-id-wrap">
+              <span class="card-code" id="scriptHeroCode">${esc(active.id)}</span>
+              <span class="monitor-title" id="scriptHeroScene">${esc(active.scene || "")}</span>
+              <span class="card-tc mono" id="scriptHeroMeta">${esc(active.timecode || "")} · ${esc(active.duration || "")}S · ${esc(active.shot_size || "")}</span>
+            </div>
+            <div class="tool-group">
+              <button class="btn-mini" type="button" data-action="step-script" data-delta="-1" title="快捷键 ↑">${ICONS.chevronUp} 上一镜</button>
+              <button class="btn-mini" type="button" data-action="step-script" data-delta="1" title="快捷键 ↓">${ICONS.chevronDown} 下一镜</button>
+              <button class="btn-mini" type="button" id="scriptZoomBtn" data-action="lightbox" data-src="${esc(active.keyframe_src || "")}" data-cap="${esc(active.id)} · ${esc(active.scene || "")} (分镜关键帧)" data-meta="${esc(active.shot_size || "")} · ${esc(active.camera || "")}" ${active.keyframe_src ? "" : "disabled"}>${ICONS.expand} 全屏灯箱</button>
+            </div>
+          </div>
+          <div class="monitor-canvas">
+            <div class="viewport-frame" id="scriptHeroFrame">
+              ${
+                active.keyframe_src
+                  ? `<img id="scriptHeroImg" src="${esc(active.keyframe_src)}" alt="${esc(active.id)} 分镜关键帧" data-action="lightbox" data-src="${esc(active.keyframe_src)}" data-cap="${esc(active.id)} · ${esc(active.scene || "")} (分镜关键帧)" data-meta="${esc(active.shot_size || "")} · ${esc(active.camera || "")}" />`
+                  : `<div class="keyframe-pending-hero mono muted">KEYFRAME PENDING // 分镜文字确认后生成关键帧</div>`
+              }
+              ${renderOpticalGuide(vm.opticalGuideOn)}
+            </div>
+          </div>
+          <div class="filmstrip-wrap">
+            <div class="filmstrip-meta mono">
+              <span>STORYBOARD TIMELINE // 全片分镜节奏条</span>
+              <span>TOTAL ${Math.round(totalSec)}S · ${allShots.length} SHOTS</span>
+            </div>
+            <div class="filmstrip" id="scriptFilmstrip">${filmstripHtml}</div>
+          </div>
+        </section>
+        <aside class="pane-inspector" id="scriptInspector">
+          ${renderScriptInspectorInner(vm, active)}
+        </aside>
+      </div>
+    </div>`;
+  }
+
+  const visibleShots = filterShots(vm, allShots);
   if (visibleShots.length === 0) {
     return `<div class="phase-flow reveal">${dossierHtml}${toolbarHtml}<div class="empty-panel">当前筛选条件下暂无镜头。</div></div>`;
   }
 
+  // =========================================================================
+  // VIEW 2: FULL-WIDTH SHOOTING SCRIPT TABLE (SHEET)
+  // =========================================================================
   if (vm.scriptLayout === "sheet") {
     const rowsHtml = visibleShots
       .map((s) => {
@@ -159,6 +325,9 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
     </div>`;
   }
 
+  // =========================================================================
+  // VIEW 3: FULL-BLEED 2D STORYBOARD CARD WALL (SUPPORTS ↑↓←→ GRID FOCUS)
+  // =========================================================================
   const cardsHtml = visibleShots
     .map((s, idx) => {
       const dec = vm.getDecision(s.id, "script");
@@ -172,7 +341,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
             <span class="mono muted">KEYFRAME PENDING // 文字分镜确认后生成关键帧</span>
           </div>`;
 
-      return `<article class="shot-card corners" data-card="${esc(s.id)}" data-decision="${esc(dec)}">
+      return `<article class="shot-card corners" data-grid-card="${idx}" data-card="${esc(s.id)}" data-decision="${esc(dec)}">
         <div class="card-head">
           <div class="card-id-wrap">
             <span class="card-code">${esc(s.id)}</span>
@@ -200,5 +369,5 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
     })
     .join("");
 
-  return `<div class="phase-flow reveal">${dossierHtml}${toolbarHtml}<div class="fluid-grid cols-script">${cardsHtml}</div></div>`;
+  return `<div class="phase-flow reveal">${dossierHtml}${toolbarHtml}<div class="fluid-grid cols-script" data-grid-nav="true">${cardsHtml}</div></div>`;
 }

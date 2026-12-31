@@ -176,9 +176,9 @@ function renderShowcaseCard(item: CatalogIssueSummary): string {
   </article>`;
 }
 
-function renderWallCard(item: CatalogIssueSummary): string {
+function renderWallCard(item: CatalogIssueSummary, idx: number): string {
   const badge = getStatusBadge(item.status);
-  return `<article class="wall-poster-card corners">
+  return `<article class="wall-poster-card corners" data-grid-card="${idx}" data-issue-card="${esc(item.id)}">
     <button class="wall-poster-btn" type="button" data-action="open-issue" data-issue="${esc(item.id)}" data-phase="script">
       <div class="wall-poster-frame">
         ${
@@ -248,7 +248,7 @@ export function renderLobbyContent(vm: ScreeningRoomViewModel): string {
 
   const bodyHtml =
     vm.lobbyLayout === "wall"
-      ? `<div class="poster-wall-grid">${visible.map(renderWallCard).join("")}</div>`
+      ? `<div class="poster-wall-grid" data-grid-nav="true">${visible.map((item, idx) => renderWallCard(item, idx)).join("")}</div>`
       : `<div class="showcase-stack">${visible.map(renderShowcaseCard).join("")}</div>`;
 
   return `<div class="lobby-flow reveal">${toolbarHtml}${bodyHtml}</div>`;

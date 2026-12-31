@@ -85,16 +85,20 @@ export class ScreeningRoomViewModel {
   lobbyQuery = "";
 
   // Screening room state
+  selectedScriptIdx = 0;
   selectedLookdevIdx = 0;
   selectedDailiesIdx = 0;
+  focusedGridIdx = 0;
   dailiesAutoplayPending = false;
-  scriptLayout: ScriptLayoutMode = "grid";
+  scriptLayout: ScriptLayoutMode = "console";
   scriptFilter: ScriptFilterMode = "all";
   lookdevLayout: MediaLayoutMode = "console";
   dailiesLayout: MediaLayoutMode = "console";
   opticalGuideOn = false;
   directorNoteOpen = false;
   lightbox: LightboxPayload | null = null;
+  lightboxGallery: LightboxPayload[] = [];
+  lightboxIdx = -1;
   toast: ToastPayload | null = null;
 
   private store: ReviewStore | null = null;
@@ -225,8 +229,10 @@ export class ScreeningRoomViewModel {
       for (const def of PHASES) {
         this.phaseStates[def.key] = this.store.load(def.key);
       }
+      this.selectedScriptIdx = 0;
       this.selectedLookdevIdx = 0;
       this.selectedDailiesIdx = 0;
+      this.focusedGridIdx = 0;
       this.directorNoteOpen = false;
     }
 
@@ -236,8 +242,11 @@ export class ScreeningRoomViewModel {
       this.activePhase = firstAvailable;
     }
 
+    const shotCount = env.project.shots?.length ?? 0;
     const assetCount = env.project.assets?.length ?? 0;
     const playableCount = this.getPlayableShots().length;
+    if (shotCount > 0 && this.selectedScriptIdx >= shotCount)
+      this.selectedScriptIdx = 0;
     if (assetCount > 0 && this.selectedLookdevIdx >= assetCount)
       this.selectedLookdevIdx = 0;
     if (playableCount > 0 && this.selectedDailiesIdx >= playableCount)
@@ -367,25 +376,36 @@ export class ScreeningRoomViewModel {
   setScriptLayout(mode: ScriptLayoutMode): void {
     if (this.scriptLayout === mode) return;
     this.scriptLayout = mode;
+    this.focusedGridIdx = 0;
     this.emit("layout");
   }
 
   setScriptFilter(filter: ScriptFilterMode): void {
     if (this.scriptFilter === filter) return;
     this.scriptFilter = filter;
+    this.focusedGridIdx = 0;
     this.emit("layout");
   }
 
   setLookdevLayout(mode: MediaLayoutMode): void {
     if (this.lookdevLayout === mode) return;
     this.lookdevLayout = mode;
+    this.focusedGridIdx = 0;
     this.emit("layout");
   }
 
   setDailiesLayout(mode: MediaLayoutMode): void {
     if (this.dailiesLayout === mode) return;
     this.dailiesLayout = mode;
+    this.focusedGridIdx = 0;
     this.emit("layout");
+  }
+
+  selectScript(index: number): void {
+    const count = this.envelope?.project.shots?.length ?? 0;
+    if (count === 0) return;
+    this.selectedScriptIdx = ((index % count) + count) % count;
+    this.emit("selection");
   }
 
   selectLookdev(index: number): void {
@@ -414,14 +434,27 @@ export class ScreeningRoomViewModel {
     this.emit("layout");
   }
 
-  openLightbox(payload: LightboxPayload): void {
+  openLightbox(payload: LightboxPayload, gallery?: LightboxPayload[]): void {
     this.lightbox = payload;
+    this.lightboxGallery = gallery && gallery.length > 0 ? gallery : [payload];
+    const found = this.lightboxGallery.findIndex((g) => g.src === payload.src);
+    this.lightboxIdx = found >= 0 ? found : 0;
+    this.emit("lightbox");
+  }
+
+  stepLightbox(delta: -1 | 1): void {
+    if (!this.lightbox || this.lightboxGallery.length <= 1) return;
+    const len = this.lightboxGallery.length;
+    this.lightboxIdx = (((this.lightboxIdx + delta) % len) + len) % len;
+    this.lightbox = this.lightboxGallery[this.lightboxIdx];
     this.emit("lightbox");
   }
 
   closeLightbox(): void {
     if (!this.lightbox) return;
     this.lightbox = null;
+    this.lightboxGallery = [];
+    this.lightboxIdx = -1;
     this.emit("lightbox");
   }
 

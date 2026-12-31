@@ -88,10 +88,10 @@ export function renderDailiesView(vm: ScreeningRoomViewModel): string {
 
   if (vm.dailiesLayout === "wall" || playable.length === 0) {
     const cards = shots
-      .map((s) => {
+      .map((s, idx) => {
         const dec = vm.getDecision(s.id, "dailies");
         const vsrc = s.hd_src || s.clip_src;
-        return `<article class="shot-card corners" data-card="${esc(s.id)}" data-decision="${esc(dec)}">
+        return `<article class="shot-card corners" data-grid-card="${idx}" data-card="${esc(s.id)}" data-decision="${esc(dec)}">
           <div class="card-head">
             <div class="card-id-wrap">
               <span class="card-code">${esc(s.id)}</span>
@@ -129,7 +129,7 @@ export function renderDailiesView(vm: ScreeningRoomViewModel): string {
         </article>`;
       })
       .join("");
-    return `<div class="phase-flow reveal">${toolbarHtml}<div class="fluid-grid cols-wall">${cards}</div></div>`;
+    return `<div class="phase-flow reveal">${toolbarHtml}<div class="fluid-grid cols-wall" data-grid-nav="true">${cards}</div></div>`;
   }
 
   const active = playable[vm.selectedDailiesIdx] ?? playable[0];
@@ -179,8 +179,8 @@ export function renderDailiesView(vm: ScreeningRoomViewModel): string {
           </div>
           <div class="tool-group">
             <span class="tc-readout mono" id="dailiesTC">00:00:00:00</span>
-            <button class="btn-mini" type="button" data-action="step-dailies" data-delta="-1">${ICONS.chevronLeft}</button>
-            <button class="btn-mini" type="button" data-action="step-dailies" data-delta="1">${ICONS.chevronRight}</button>
+            <button class="btn-mini" type="button" data-action="step-dailies" data-delta="-1" title="快捷键 ↑ 上一镜">${ICONS.chevronUp}</button>
+            <button class="btn-mini" type="button" data-action="step-dailies" data-delta="1" title="快捷键 ↓ 下一镜">${ICONS.chevronDown}</button>
             <button class="btn-mini signal" type="button" data-action="play-reel">${ICONS.play} 从第 1 镜连播</button>
           </div>
         </div>
