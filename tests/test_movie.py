@@ -14,6 +14,7 @@ from unittest.mock import patch
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 import extract_last_frame
+import init_issue
 import movie
 import package
 import review
@@ -381,6 +382,21 @@ class MovieTest(unittest.TestCase):
             self.assertIn(label, phases_text)
         self.assertNotIn("第一关", phases_text)
         self.assertNotIn("关卡", phases_text)
+
+    def test_init_issue_scaffolder_and_auto_numbering(self):
+        lib = self.root / "new_films"
+        ep1 = init_issue.create_issue(lib, slug="first-tale", title="首部短片", english_title="First Tale")
+        ep2 = init_issue.create_issue(lib, slug="second-tale", title="第二部", tags=["科幻", "24FPS"])
+        self.assertEqual(ep1.name, "001-first-tale")
+        self.assertEqual(ep2.name, "002-second-tale")
+        for sub in ("keyframes", "assets", "clips", "audio", "output/stems", "production"):
+            self.assertTrue((ep1 / sub).is_dir())
+            self.assertTrue((ep2 / sub).is_dir())
+        report = validate_issue.validate_target(lib, skip_media=True)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["issue_count"], 2)
+        nums = sorted(item["issue_number"] for item in report["issues"])
+        self.assertEqual(nums, ["01", "02"])
 
 
 if __name__ == "__main__":

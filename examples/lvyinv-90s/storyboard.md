@@ -32,4 +32,4 @@
 
 1. **防魔幻飘带**：写实古风片全局锁词避免写 `supernatural` 或在无关镜头提翡翠绿，防止模型凭空加“绿雾鬼气”。
 2. **镜头 12 拆三段**：`12A`（蘸墨落笔）+ `12B`（用 Nano Banana 3 先锁好 85% 与 100% 完整「谢」字首尾帧，再让 Omni 1.2 Flash 6 秒双帧插值补全收笔与起飞）+ `12C`（逐帧对齐起飞悬停位衔接拉远仰摇冷月）。
-3. **体验半自动审片台**：运行 `python3.11 -B scripts/review.py storyboard examples/lvyinv-90s/project.json -o /tmp/lvyinv_stage1.html` 即可在浏览器体验 Stage 01 交互审片工作台。
+3. **体验多期剧目放映厅与动态 DI 审片室**：先跑 `python3.11 -B scripts/validate_issue.py examples/lvyinv-90s --skip-media` 校验结构，再运行 `python3.11 -B scripts/review.py examples --open` 即可在浏览器体验多期大厅与 `01 剧作与分镜关键帧` 审片控制台。

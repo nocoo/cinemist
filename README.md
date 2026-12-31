@@ -59,7 +59,8 @@
 ### 常用命令
 
 ```bash
-# 1. 校验单期或整个多期片库的 JSON 结构、隔离性与媒体文件完整性
+# 1. 新建独立一期（自动编号 + Schema v1.0 模板 + 隔离目录）并校验整个片库
+python3.11 -B scripts/init_issue.py /path/to/films --slug snow-bridge --title "雪桥"
 python3.11 -B scripts/validate_issue.py /path/to/films
 python3.11 -B scripts/validate_issue.py examples/lvyinv-90s --skip-media
 
@@ -95,6 +96,7 @@ movie-maker/
 │   ├── src/styles/               # WE3-GRID 暗房/工程蓝图双主题与满屏响应式样式
 │   └── tests/studio.test.ts      # Bun 单元测试
 ├── references/
+│   ├── generation-commands.md    # 全链路生成命令手册（Flow / Gemini API / 院线海报 / 质检）
 │   ├── workflow-modes.md         # 多期目录隔离规范、project.json Schema v1.0 与审片协议
 │   ├── direction.md              # 导演叙事、分镜表、多状态角色锁脸与防漂移铁律
 │   ├── sound.md                  # 角色声线卡、Lyria 4 配乐、多音字排雷与五分轨混音
@@ -102,6 +104,7 @@ movie-maker/
 │   ├── screens-and-covers.md     # 屏幕替换、字幕图层、院线海报与尾卡规范
 │   └── post.md                   # 精剪、升清、EBU R128 验收与工程归档
 ├── scripts/
+│   ├── init_issue.py             # 新建独立期数脚手架（自动期号、隔离目录与 Schema v1.0 模板）
 │   ├── validate_issue.py         # 单期/多期 JSON 结构、目录隔离、ffprobe 媒体与隐私校验脚本
 │   ├── review.py                 # Vite 多期剧目放映厅与 DI 审片室启动器
 │   ├── movie.py                  # 主编排器（plan / run / --generate / --retry / 积分账本）

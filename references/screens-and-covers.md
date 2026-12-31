@@ -21,13 +21,13 @@
   - 诗意故事片：末镜淡入暗色留白，淡现毛笔大片名 + 细宋体出处落款（如《绿衣女》/ `取材自蒲松龄《聊斋志异》`），随尾音自然消散；
   - 悲壮历史片：纯黑底血红毛笔逐行渐显史实碑文，拉满余韵与转发欲。
 
-## 3. 封面海报（3:4 与 16:9）
+## 3. 院线级 3:4 竖版海报与 QA 联系表
 
-- 兼顾横屏正片播放与竖版主页点击率时，同步从全片最锐利、眼神最具张力的特写帧裁切输出 **`1080×1440`（3:4）封面**。
-- 先在底图上叠加底部与顶部暗角渐变保证文字对比度，再用毛笔/品牌字体叠加主副标题与清晰描边阴影；避开平台右下角时长标记与边角裁切区。
-- 可直接调用打包工具生成封面与联系表：
+- **正式发行海报（首选，严禁只截单帧粗暴叠字）**：使用高阶图像模型（如 GPT Image `1536×2048` 3:4 或 Nano Banana 3 `3:4`）传入本期定妆角色、核心场景与关键道具参考图，按真实院线关键帧海报构图层次专门绘制，搭配匹配影片气质的书法/字标片名、宽字距英文副标与底部极简演职规格栏。原图无损保留为 `output/poster_3x4_master.png`，再用 `ffmpeg` Lanczos 导出 `1200×1600` 发行版 `output/cover_3x4.jpg`，并高清目检零错字/零笔画畸变。
+- **4×4 全片抽帧 QA 联系表**（及临时快速占位封面备选）：
 
 ```bash
-python3.11 -B scripts/package.py cover movie.mp4 --at 35.0 --title "片名" --subtitle "副题" -o cover_3x4.jpg
-python3.11 -B scripts/package.py qa-sheet movie.mp4 -o qa_contact_sheet.jpg
+python3.11 -B scripts/package.py qa-sheet output/master_1080p24.mp4 -o output/qa_contact_sheet.jpg
+# 仅在极简占位或纯排版快速出图时使用 cover：
+python3.11 -B scripts/package.py cover output/master_1080p24.mp4 --at 35.0 --title "片名" --subtitle "副题" -o output/cover_quick.jpg
 ```

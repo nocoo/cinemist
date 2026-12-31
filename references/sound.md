@@ -29,7 +29,7 @@
   - 其余高危字：`长 (zhǎng/cháng)`、`朝 (cháo/zhāo)`、`重 (zhòng/chóng)`、`行 (xíng/háng)`、`燕 (yān/yàn)`、`单 (chán/dān)`。
 - **哭喊/激动台词防吞字**：单句严格控在 **8–12 字**，避开 `s/z/zh/sh` 连续紧挨（如 `宋最`），优先开口元音字。
 - **跨镜声线锁定（VOICE LOCK）**：同一角色在所有对白镜末尾粘贴完全一致的英文声线描述（年龄、音质、情绪基调），避免切镜变声。
-- **强制听审门禁**：每幕出片必须带声听审（或进 Stage 03 HTML 逐镜试听），一字错读当场单镜重抽。
+- **强制听审门禁**：每幕出片必须带声听审（或进 `03 每日样片` 审片台逐镜试听），一字错读当场单镜重抽。
 
 ## 空间、拟音与绝对禁 BGM 铁律
 
@@ -48,7 +48,7 @@
 
 ## 五分轨混音与响度验收
 
-`stems: true` 导出零点对齐的五条 48 kHz 双声道浮点 WAV（`dialogue` / `narration` / `score` / `ambience` / `foley`）与限幅后的 24-bit `mix.wav`。半自动模式下会在 Stage 04 HTML 自动展示单轨试听面板。
+`stems: true` 导出零点对齐的五条 48 kHz 双声道浮点 WAV（`dialogue` / `narration` / `score` / `ambience` / `foley`）与限幅后的 24-bit `mix.wav`。半自动模式下会在 `04 精剪混录` 审片台自动展示互斥独奏分轨机架。
 
 ```bash
 ffmpeg -hide_banner -nostats -i movie.mp4 -map 0:a:0 -af ebur128=peak=true:framelog=verbose -f null -

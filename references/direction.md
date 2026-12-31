@@ -20,7 +20,7 @@
 
 ## 把文字变成能拍的镜头
 
-先朗读（或无对白片按呼吸默演），再按实测时长排镜。用同一份时间表派生审稿稿件、镜头清单、母图任务和配音表。半自动模式下直接写入 `project.json`，经 `scripts/review.py storyboard` 生成交互式 HTML 给用户逐镜确认与编辑。
+先朗读（或无对白片按呼吸默演），再按实测时长排镜。用同一份时间表派生审稿稿件、镜头清单、母图任务和配音表。半自动模式下直接写入本期 `project.json`（先 `01A` 确认文字分镜，再 `01B` 逐镜生成 16:9 Keyframe 关键帧），通过 `scripts/review.py <films-library> --open` 在动态 DI 审片室供用户逐镜确认与编辑。
 
 ```text
 scene | shot_id | in_frame | out_exclusive | action_in → action_out | sound_in → sound_out

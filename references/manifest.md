@@ -25,7 +25,7 @@
       "scene": "Opening",
       "beat": "Slow dolly toward the lone candlelit window.",
       "seconds": 7,
-      "image": { "file": "01_assets/SCENE_01_TEMPLE_EXT.jpg" },
+      "image": { "file": "../assets/SCENE_01_TEMPLE_EXT.jpg" },
       "video": {
         "model": "omni-1.2-flash",
         "resolution": "720p",
@@ -42,7 +42,7 @@
         "model": "omni-1.2-flash",
         "resolution": "720p",
         "duration": 6,
-        "refs": ["01_assets/CHAR_01_SCHOLAR.jpg", "01_assets/SCENE_02_STUDY_INT.jpg"],
+        "refs": ["../assets/CHAR_01_SCHOLAR.jpg", "../assets/SCENE_02_STUDY_INT.jpg"],
         "prompt": "The scholar reads by candlelight beside inkstone and white Xuan paper. STRICTLY NO background music."
       }
     },
@@ -56,7 +56,7 @@
         "resolution": "720p",
         "duration": 7,
         "chain_from": "study",
-        "refs": ["01_assets/CHAR_01_SCHOLAR.jpg", "01_assets/SCENE_03_CORRIDOR.jpg"],
+        "refs": ["../assets/CHAR_01_SCHOLAR.jpg", "../assets/SCENE_03_CORRIDOR.jpg"],
         "prompt": "Continue seamlessly from the first frame, tilting up to reveal the spider web. STRICTLY NO background music."
       }
     },
@@ -65,12 +65,12 @@
       "scene": "Finale",
       "beat": "Two-frame keyframe interpolation locks Chinese character Xie.",
       "seconds": 6,
-      "image": { "file": "01_assets/KEY_12B_XIE_WRITING.jpg" },
+      "image": { "file": "../assets/KEY_12B_XIE_WRITING.jpg" },
       "video": {
         "model": "omni-1.2-flash",
         "resolution": "720p",
         "duration": 6,
-        "end_frame": "01_assets/KEY_12B_XIE_DONE_FLY.jpg",
+        "end_frame": "../assets/KEY_12B_XIE_DONE_FLY.jpg",
         "prompt": "Finish the final ink stroke of '谢', pause half a heartbeat, then lift off. STRICTLY NO background music."
       }
     }
