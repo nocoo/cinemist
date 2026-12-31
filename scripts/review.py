@@ -1,15 +1,17 @@
 #!/usr/bin/env python3.11
-"""Zero-dependency interactive HTML Review Workbench generator for Movie Maker semi-auto mode.
+"""Next-Gen Cinema DI Screening Room Review Workbench (WE3-GRID Industrial VI Aesthetic).
 
-Generates standalone, matte, Light/Dark cinema review HTML files for all 5 production gates:
-  1. storyboard  - Story brief, color anchors, cast/music arc & editable per-shot storyboard
-  2. keyframes   - Layer 1 character turnarounds, scene anchors & macro keyframes with lightbox
-  3. clips       - Per-shot playable video takes + continuous sequential preview + trim inputs
-  4. cut         - Rough-cut/master player + solo audio stem deck + 3:4 cover + QA contact sheet
-  5. delivery    - Final 1080p/4K delivery showcase, technical specs & sanitized cost summary
+Zero-dependency standalone HTML generator for Movie Maker semi-auto production gates.
+Builds 5 linked, lookback-capable stage workbenches:
+  01_storyboard.html  - Script, visual LUT palette, cast/score arc & editable shot deck
+  02_keyframes.html   - Calibrated 16:9 hero monitor + optical grid overlay + asset rail
+  03_clips.html       - Theatrical sequential filmstrip deck + per-shot video & ref lookback
+  04_roughcut.html    - Master DI screening console + solo audio stem rack + 3:4 cover & QA
+  05_delivery.html    - Final HD master archive, broadcast specs & sanitized model ledger
 
-Every gate supports per-item decisions, inline notes persisted in localStorage, and one-click
-structured Markdown feedback export to paste straight back into chat.
+Usage:
+  python3.11 scripts/review.py storyboard project.json -o review/01_storyboard.html
+  python3.11 scripts/review.py all project.json -o review/
 """
 
 from __future__ import annotations
@@ -25,24 +27,36 @@ from typing import Any
 
 STAGES = ("storyboard", "keyframes", "clips", "cut", "delivery")
 
+STAGE_FILES = {
+    "storyboard": "01_storyboard.html",
+    "keyframes": "02_keyframes.html",
+    "clips": "03_clips.html",
+    "cut": "04_roughcut.html",
+    "delivery": "05_delivery.html",
+}
+
 STAGE_META = {
     "storyboard": {
         "num": "01",
-        "title": "故事、剧本与分镜审阅台",
-        "subtitle": "逐镜核对剧情节奏、景别运镜、光影色系与声音设计 · 直接修改后一键复制反馈",
+        "code": "SCRIPT // GRID",
+        "label": "故事分镜",
+        "title": "故事、剧本与分镜审阅",
+        "subtitle": "锁定全片戏剧变化、色板锚点、运镜节奏与声音蓝图 · 逐镜修订后推进至母图工位",
         "decisions": [
             ("approve", "通过", "ok"),
-            ("revise", "需修改", "warn"),
-            ("drop", "删除", "bad"),
+            ("revise", "修订", "warn"),
+            ("drop", "删镜", "bad"),
             ("hold", "待定", "info"),
         ],
     },
     "keyframes": {
         "num": "02",
-        "title": "母图与分镜定妆图审阅台",
-        "subtitle": "点击任意图片全屏放大 · 检查角色骨相锁脸、场景服化道与关键帧字形后一键复制反馈",
+        "code": "ANCHOR // LOOKDEV",
+        "label": "母图定妆",
+        "title": "母图与分镜定妆审阅",
+        "subtitle": "DI 监看台逐帧核验角色骨相、场景透视与关键帧字形 · 支持光学构图线与全屏灯箱",
         "decisions": [
-            ("approve", "通过", "ok"),
+            ("approve", "锁定", "ok"),
             ("tweak", "微调重绘", "warn"),
             ("reframe", "换构图", "bad"),
             ("hold", "待定", "info"),
@@ -50,32 +64,38 @@ STAGE_META = {
     },
     "clips": {
         "num": "03",
-        "title": "分镜动态样片审阅台",
-        "subtitle": "支持顶部连续串播全片预览与逐镜播放 · 检查动作、口型、环境音并微调入出点",
+        "code": "DAILIES // REEL",
+        "label": "动态样片",
+        "title": "分镜动态样片审片室",
+        "subtitle": "胶片时间轴连续串播 + 逐镜音画核检 · 可直接对比母图、调整入出点与重抽标记",
         "decisions": [
-            ("approve", "通过", "ok"),
+            ("approve", "过检", "ok"),
             ("trim", "改剪点", "info"),
-            ("reshoot", "重抽镜头", "bad"),
-            ("audio", "调音效", "warn"),
+            ("reshoot", "重抽", "bad"),
+            ("audio", "调拟音", "warn"),
         ],
     },
     "cut": {
         "num": "04",
-        "title": "精剪、配乐与包装总审台",
-        "subtitle": "常速通看成片、单听各条无损分轨、核验 3:4 封面与全片 QA 联系表",
+        "code": "MASTER // DI MIX",
+        "label": "精剪配乐",
+        "title": "精剪母带、配乐与包装总审",
+        "subtitle": "全片 24fps 成片监看、无损音频分轨互斥单听、3:4 海报封面与 4×4 QA 联系表核验",
         "decisions": [
             ("approve", "锁定母带", "ok"),
             ("recut", "局部重剪", "warn"),
-            ("remix", "调配乐混音", "info"),
+            ("remix", "调混音", "info"),
             ("repack", "换封面/尾卡", "bad"),
         ],
     },
     "delivery": {
         "num": "05",
+        "code": "ARCHIVE // FINAL",
+        "label": "高清交付",
         "title": "高清母带与归档交付台",
-        "subtitle": "最终成片、封面、分轨与技术规格汇总 · 随时可按镜头 ID 增量重剪",
+        "subtitle": "最终成片技术规格、EBU R128 广播响度、全片联系表与可重剪资产总览",
         "decisions": [
-            ("accept", "确认归档", "ok"),
+            ("accept", "验收归档", "ok"),
             ("followup", "后续精修", "warn"),
         ],
     },
@@ -101,14 +121,30 @@ def resolve_media_src(raw_path: str | None, project_dir: Path, out_dir: Path, in
         return p.as_uri()
 
 
-def prepare_payload(project: dict[str, Any], stage: str, project_dir: Path, out_dir: Path, inline_images: bool) -> dict[str, Any]:
+def prepare_payload(
+    project: dict[str, Any],
+    stage: str,
+    project_dir: Path,
+    out_dir: Path,
+    inline_images: bool,
+    available_stages: list[str],
+) -> dict[str, Any]:
     data = json.loads(json.dumps(project))
+    asset_src_map: dict[str, str] = {}
     for asset in data.get("assets", []):
-        asset["src"] = resolve_media_src(asset.get("file"), project_dir, out_dir, inline_images)
+        src = resolve_media_src(asset.get("file"), project_dir, out_dir, inline_images)
+        asset["src"] = src
+        if asset.get("id") and src:
+            asset_src_map[asset["id"]] = src
     for shot in data.get("shots", []):
         shot["clip_src"] = resolve_media_src(shot.get("clip"), project_dir, out_dir, False)
         shot["hd_src"] = resolve_media_src(shot.get("hd_clip"), project_dir, out_dir, False)
         shot["keyframe_src"] = resolve_media_src(shot.get("keyframe"), project_dir, out_dir, inline_images)
+        ref_previews = []
+        for rid in shot.get("refs", []):
+            if rid in asset_src_map:
+                ref_previews.append({"id": rid, "src": asset_src_map[rid]})
+        shot["ref_previews"] = ref_previews
     cut = data.get("cut") or {}
     if cut:
         cut["video_src"] = resolve_media_src(cut.get("video"), project_dir, out_dir, False)
@@ -123,9 +159,22 @@ def prepare_payload(project: dict[str, Any], stage: str, project_dir: Path, out_
         delivery["cover_src"] = resolve_media_src(delivery.get("cover") or cut.get("cover"), project_dir, out_dir, inline_images)
         delivery["qa_sheet_src"] = resolve_media_src(delivery.get("qa_sheet") or cut.get("qa_sheet"), project_dir, out_dir, inline_images)
         data["delivery"] = delivery
+
+    stage_links = []
+    for st in STAGES:
+        stage_links.append({
+            "key": st,
+            "num": STAGE_META[st]["num"],
+            "code": STAGE_META[st]["code"],
+            "label": STAGE_META[st]["label"],
+            "file": STAGE_FILES[st],
+            "available": st in available_stages or st == stage,
+        })
+
     return {
         "stage": stage,
         "meta": STAGE_META[stage],
+        "stages": stage_links,
         "project": data,
     }
 
@@ -138,660 +187,1443 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <title>__PAGE_TITLE__</title>
 <style>
 :root {
-  --bg: #0d1117;
-  --surface: #151b23;
-  --surface-2: #1c2430;
-  --border: #283242;
-  --text: #e8edf2;
-  --muted: #8b98a8;
-  --accent: #3aa76d;
-  --accent-soft: rgba(58,167,109,0.16);
-  --warm: #e8a856;
-  --warm-soft: rgba(232,168,86,0.16);
-  --bad: #e05d5d;
-  --bad-soft: rgba(224,93,93,0.16);
-  --info: #58a6ff;
-  --info-soft: rgba(88,166,255,0.16);
-  --radius: 12px;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  color-scheme: dark;
+  --bg: #07090c;
+  --bg-grid: rgba(130, 152, 178, 0.055);
+  --surface: #0d1117;
+  --surface-2: #121821;
+  --surface-3: #18202c;
+  --line: #212b38;
+  --line-strong: #344356;
+  --text: #edf1f5;
+  --text-2: #a8b4c4;
+  --muted: #6e7c8f;
+  --signal: #ff5a1f;
+  --signal-soft: rgba(255, 90, 31, 0.14);
+  --cyan: #4cc9f0;
+  --cyan-soft: rgba(76, 201, 240, 0.13);
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --bad: #ef4444;
+  --bad-soft: rgba(239, 68, 68, 0.15);
+  --amber: #e8a856;
+  --amber-soft: rgba(232, 168, 86, 0.15);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --font-cond: "DIN Condensed", "DIN Alternate", "Bahnschrift", "Helvetica Neue Condensed Bold", "Arial Narrow", sans-serif;
+  --font-serif: "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 [data-theme="light"] {
-  --bg: #f4f3ee;
-  --surface: #ffffff;
+  color-scheme: light;
+  --bg: #eceae2;
+  --bg-grid: rgba(20, 26, 34, 0.055);
+  --surface: #f7f6f1;
   --surface-2: #efede6;
-  --border: #dcd8cd;
-  --text: #1c2128;
-  --muted: #5d6672;
-  --accent: #22784b;
-  --accent-soft: rgba(34,120,75,0.12);
-  --warm: #b5741f;
-  --warm-soft: rgba(181,116,31,0.13);
-  --bad: #c43c3c;
-  --bad-soft: rgba(196,60,60,0.12);
-  --info: #1f6feb;
-  --info-soft: rgba(31,111,235,0.12);
+  --surface-3: #e5e2d8;
+  --line: #cfcabe;
+  --line-strong: #a7a194;
+  --text: #12161d;
+  --text-2: #3c4654;
+  --muted: #67707d;
+  --signal: #d9410b;
+  --signal-soft: rgba(217, 65, 11, 0.11);
+  --cyan: #0b7ea8;
+  --cyan-soft: rgba(11, 126, 168, 0.11);
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.11);
+  --bad: #c42828;
+  --bad-soft: rgba(196, 40, 40, 0.11);
+  --amber: #a86414;
+  --amber-soft: rgba(168, 100, 20, 0.12);
 }
-* { box-sizing: border-box; }
+
+*, *::before, *::after { box-sizing: border-box; }
+::selection { background: var(--signal); color: #fff; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 1px; }
+
+html, body { margin: 0; padding: 0; }
 body {
-  margin: 0;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+  background-size: 40px 40px;
   color: var(--text);
-  font-family: var(--sans);
-  line-height: 1.55;
+  font-family: var(--font-sans);
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
 }
-.topbar {
+
+.tnum { font-variant-numeric: tabular-nums; }
+.cond { font-family: var(--font-cond); letter-spacing: 0.05em; text-transform: uppercase; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* Animations */
+@keyframes revealUp {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes scanPulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@keyframes barEq {
+  0%, 100% { transform: scaleY(0.25); }
+  50% { transform: scaleY(1); }
+}
+@keyframes fadeScale {
+  from { opacity: 0; transform: scale(0.975); }
+  to { opacity: 1; transform: scale(1); }
+}
+.reveal { animation: revealUp 0.55s var(--ease) both; }
+
+/* Top Screening Console Bar */
+.console-top {
   position: sticky;
   top: 0;
-  z-index: 40;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border);
-  padding: 12px 24px;
+  z-index: 60;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line);
+}
+.telemetry-strip {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.brand { display: flex; align-items: center; gap: 12px; }
-.stage-pill {
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-}
-.top-title { font-size: 16px; font-weight: 700; margin: 0; }
-.top-sub { font-size: 12px; color: var(--muted); }
-.top-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.stat-chip {
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  padding: 6px 24px;
+  border-bottom: 1px solid var(--line);
   background: var(--surface);
-  border: 1px solid var(--border);
+  font-size: 11px;
   color: var(--muted);
+  white-space: nowrap;
 }
-.btn {
-  appearance: none;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font: 600 13px/1 var(--sans);
-  padding: 9px 14px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: border-color .15s, background .15s, transform .08s;
+.tele-group { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.tele-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+#teleModels { max-width: 310px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; }
+.tele-item b { color: var(--text-2); font-weight: 600; }
+.live-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 8px var(--signal);
+  animation: scanPulse 2.2s ease-in-out infinite;
 }
-.btn:hover { border-color: var(--accent); }
-.btn:active { transform: translateY(1px); }
-.btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.btn-primary:hover { filter: brightness(1.08); }
-.container { max-width: 1320px; margin: 0 auto; padding: 24px 24px 96px; }
-.brief-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+
+.nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 14px;
-  margin-bottom: 24px;
+  padding: 9px 24px;
+  flex-wrap: nowrap;
 }
-.panel {
+.brand-block { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.stage-index {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: 1px solid var(--signal);
+  background: var(--signal-soft);
+  position: relative;
+}
+.stage-index::before, .stage-index::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-color: var(--signal);
+  border-style: solid;
+}
+.stage-index::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.stage-index::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+.stage-index span {
+  font-family: var(--font-cond);
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--signal);
+}
+.film-title-row { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.film-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+.stage-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.stage-sub { font-size: 11px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
+
+/* 5-Stage Conduit Pipeline */
+.conduit {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.conduit-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px 18px;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 11.5px;
+  white-space: nowrap;
+  position: relative;
+  transition: background 0.2s var(--ease), color 0.2s var(--ease);
 }
-.panel h3 {
-  margin: 0 0 8px;
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: .04em;
+.tele-btn {
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: 600 10.5px/1 var(--font-mono);
+  padding: 3px 8px;
+  cursor: pointer;
+  border-radius: 1px;
+  transition: border-color 0.16s var(--ease), color 0.16s var(--ease);
+}
+.tele-btn:hover { border-color: var(--signal); color: var(--text); }
+.brief-fold {
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.brief-fold > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-2);
+  user-select: none;
+}
+.brief-fold > summary::-webkit-details-marker { display: none; }
+.brief-fold[open] > summary { border-bottom: 1px solid var(--line); }
+.brief-fold .brief-matrix { border: none; margin: 0; }
+.mini-swatches { display: inline-flex; align-items: center; gap: 6px; }
+.mini-swatch { width: 14px; height: 10px; border: 1px solid rgba(255,255,255,0.22); display: inline-block; }
+.conduit-step:hover:not(.locked) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.conduit-step.active {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.conduit-step.active::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  background: var(--signal);
+}
+.conduit-step.locked {
+  opacity: 0.42;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+.conduit-num {
+  font-family: var(--font-cond);
+  font-size: 15px;
+  font-weight: 700;
   color: var(--muted);
 }
-.palette { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
-.swatch {
+.conduit-step.active .conduit-num { color: var(--signal); }
+.conduit-step.done .conduit-num { color: var(--ok); }
+.conduit-badge {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+}
+.conduit-step.done .conduit-badge { border-color: var(--ok); color: var(--ok); }
+.conduit-step.active .conduit-badge { border-color: var(--signal); color: var(--signal); }
+
+/* Buttons & Controls */
+.ctrl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 5px 10px;
-  border-radius: 8px;
+  border: 1px solid var(--line-strong);
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  font-size: 12px;
+  color: var(--text);
+  font: 600 12px/1 var(--font-sans);
+  padding: 9px 13px;
+  border-radius: 2px;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 0.18s var(--ease), background 0.18s var(--ease), transform 0.12s var(--ease);
 }
-.swatch-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  border: 1px solid rgba(255,255,255,0.22);
+.btn svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: square; }
+.btn:hover { border-color: var(--text-2); background: var(--surface-3); }
+.btn:active { transform: translateY(1px); }
+.btn-signal {
+  background: var(--signal);
+  border-color: var(--signal);
+  color: #fff;
 }
-.stage-nav {
+.btn-signal:hover { background: color-mix(in srgb, var(--signal) 88%, #fff); border-color: var(--signal); }
+.btn-ghost { background: transparent; border-color: var(--line); color: var(--text-2); }
+.btn[aria-disabled="true"] { opacity: 0.36; pointer-events: none; }
+
+/* Main Architectural Grid Shell */
+.workspace {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 22px 24px 124px;
+}
+
+/* Precision Panel with Optional L-Corner Ticks */
+.module-box {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  position: relative;
+}
+.corners::before, .corners::after {
+  content: "";
+  position: absolute;
+  width: 10px; height: 10px;
+  border-color: var(--line-strong);
+  border-style: solid;
+  pointer-events: none;
+  transition: border-color 0.25s var(--ease), width 0.25s var(--ease), height 0.25s var(--ease);
+}
+.corners::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+.corners::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+.corners:hover::before, .corners:hover::after { border-color: var(--signal); width: 14px; height: 14px; }
+
+/* Spec Matrix Header */
+.brief-matrix {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+.brief-cell {
+  background: var(--surface);
+  padding: 15px 18px;
+}
+.cell-label {
   display: flex;
-  gap: 6px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
-}
-.stage-step {
-  font-size: 12px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--font-cond);
+  font-size: 13px;
+  letter-spacing: 0.09em;
   color: var(--muted);
-  background: var(--surface);
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 5px;
 }
-.stage-step.active {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  font-weight: 700;
+.cell-label code { font-family: var(--font-mono); font-size: 10.5px; color: var(--cyan); }
+.logline-text { font-size: 13.5px; color: var(--text); margin: 0 0 10px; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text-2);
 }
-.cards { display: grid; gap: 16px; }
-.cards.grid-2 { grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); }
-.cards.grid-3 { grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); }
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  transition: border-color .18s;
+.lut-row { display: grid; gap: 7px; }
+.lut-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 12px;
 }
-.card[data-decision="approve"], .card[data-decision="accept"] { border-color: color-mix(in srgb, var(--accent) 65%, var(--border)); }
-.card[data-decision="revise"], .card[data-decision="tweak"], .card[data-decision="audio"], .card[data-decision="recut"], .card[data-decision="followup"] { border-color: color-mix(in srgb, var(--warm) 70%, var(--border)); }
-.card[data-decision="drop"], .card[data-decision="reframe"], .card[data-decision="reshoot"], .card[data-decision="repack"] { border-color: color-mix(in srgb, var(--bad) 75%, var(--border)); }
-.card[data-decision="hold"], .card[data-decision="trim"], .card[data-decision="remix"] { border-color: color-mix(in srgb, var(--info) 70%, var(--border)); }
-.card-head {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
+.lut-left { display: flex; align-items: center; gap: 8px; }
+.lut-chip { width: 18px; height: 12px; border: 1px solid rgba(255,255,255,0.22); }
+
+/* Optical Screening Monitor (Stage 02 / 03 / 04 / 05) */
+.monitor-shell {
+  display: grid;
+  grid-template-columns: minmax(440px, 1.65fr) minmax(300px, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+.monitor-stage {
+  background: #040507;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.monitor-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: var(--surface-2);
+  flex-wrap: wrap;
 }
-.card-id {
-  font-family: var(--mono);
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--warm);
-}
-.card-meta { font-size: 12px; color: var(--muted); }
-.card-body { padding: 14px 16px; display: grid; gap: 10px; }
-.media-box {
+.viewport-frame {
   position: relative;
-  background: #07090c;
-  border-radius: 8px;
-  overflow: hidden;
-  border: 1px solid var(--border);
+  width: 100%;
   aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid var(--line-strong);
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
 }
-.media-box.portrait { aspect-ratio: 3 / 4; max-height: 460px; margin: 0 auto; }
-.media-box img, .media-box video {
+.viewport-frame img, .viewport-frame video {
   width: 100%;
   height: 100%;
   object-fit: contain;
   display: block;
 }
-.media-box img { cursor: zoom-in; }
-.field-grid {
+.viewport-frame img { cursor: zoom-in; }
+
+/* Toggleable Optical Guide Overlay (WE3 3x3 + 2.39:1 Cinemascope) */
+.optical-guide {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s var(--ease);
+}
+.optical-guide.on { opacity: 1; }
+.optical-guide .g-thirds {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, transparent 33.2%, rgba(76,201,240,0.28) 33.3%, transparent 33.4%, transparent 66.5%, rgba(76,201,240,0.28) 66.6%, transparent 66.7%),
+    linear-gradient(to bottom, transparent 33.2%, rgba(76,201,240,0.28) 33.3%, transparent 33.4%, transparent 66.5%, rgba(76,201,240,0.28) 66.6%, transparent 66.7%);
+}
+.optical-guide .g-scope {
+  position: absolute; left: 0; right: 0; top: 12.2%; bottom: 12.2%;
+  border-top: 1px dashed rgba(255,90,31,0.55);
+  border-bottom: 1px dashed rgba(255,90,31,0.55);
+}
+.optical-guide .g-cross {
+  position: absolute; left: 50%; top: 50%; width: 28px; height: 28px;
+  transform: translate(-50%, -50%);
+}
+.optical-guide .g-cross::before, .optical-guide .g-cross::after {
+  content: ""; position: absolute; background: rgba(255,90,31,0.7);
+}
+.optical-guide .g-cross::before { left: 13px; top: 0; width: 1px; height: 28px; }
+.optical-guide .g-cross::after { top: 13px; left: 0; height: 1px; width: 28px; }
+
+/* Proportional Filmstrip Timeline (Stage 03) */
+.filmstrip {
+  display: flex;
+  gap: 2px;
+  background: var(--line);
+  padding: 2px;
+  border: 1px solid var(--line);
+}
+.fs-cell {
+  height: 30px;
+  background: var(--surface-2);
+  border: none;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.18s var(--ease), color 0.18s var(--ease);
+}
+.fs-cell:hover { background: var(--surface-3); color: var(--text); }
+.fs-cell.active { background: var(--signal); color: #fff; font-weight: 700; }
+.fs-cell[data-st="approve"]:not(.active) { background: var(--ok-soft); color: var(--ok); }
+.fs-cell[data-st="trim"]:not(.active) { background: var(--cyan-soft); color: var(--cyan); }
+.fs-cell[data-st="audio"]:not(.active) { background: var(--amber-soft); color: var(--amber); }
+.fs-cell[data-st="reshoot"]:not(.active) { background: var(--bad-soft); color: var(--bad); }
+
+.monitor-side {
+  background: var(--surface);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+/* Cards & Grid */
+.module-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+.module-grid.cols-1 { grid-template-columns: 1fr; }
+.module-grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); }
+.module-grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+
+.shot-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: border-color 0.2s var(--ease), transform 0.2s var(--ease);
+}
+.shot-card:hover { border-color: var(--line-strong); }
+.shot-card[data-decision="approve"], .shot-card[data-decision="accept"] { border-color: color-mix(in srgb, var(--ok) 65%, var(--line)); }
+.shot-card[data-decision="revise"], .shot-card[data-decision="tweak"], .shot-card[data-decision="audio"], .shot-card[data-decision="recut"], .shot-card[data-decision="followup"] { border-color: color-mix(in srgb, var(--amber) 72%, var(--line)); }
+.shot-card[data-decision="drop"], .shot-card[data-decision="reframe"], .shot-card[data-decision="reshoot"], .shot-card[data-decision="repack"] { border-color: color-mix(in srgb, var(--bad) 78%, var(--line)); }
+.shot-card[data-decision="hold"], .shot-card[data-decision="trim"], .shot-card[data-decision="remix"] { border-color: color-mix(in srgb, var(--cyan) 72%, var(--line)); }
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+.card-id-wrap { display: flex; align-items: center; gap: 10px; }
+.card-code {
+  font-family: var(--font-cond);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--signal);
+}
+.card-title { font-size: 14px; font-weight: 700; color: var(--text); }
+.card-tc { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+.card-body { padding: 14px; display: grid; gap: 11px; }
+
+.media-wrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #030406;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.media-wrap.portrait { aspect-ratio: 3 / 4; max-height: 490px; width: auto; margin: 0 auto; }
+.media-wrap img, .media-wrap video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.media-wrap img { cursor: zoom-in; transition: transform 0.4s var(--ease); }
+.media-wrap img:hover { transform: scale(1.018); }
+
+/* Reference Lookback Strip inside Stage 03 */
+.ref-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.ref-thumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px 3px 3px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: zoom-in;
+  transition: border-color 0.16s var(--ease);
+}
+.ref-thumb:hover { border-color: var(--cyan); color: var(--text); }
+.ref-thumb img { width: 42px; height: 24px; object-fit: cover; display: block; }
+
+/* Form Fields */
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
 .field label {
   display: block;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
   color: var(--muted);
   margin-bottom: 4px;
+  text-transform: uppercase;
 }
-.field input, .field textarea, .note-input {
+.field input, .field textarea, .note-box {
   width: 100%;
   background: var(--surface-2);
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 7px 10px;
-  font: 13px/1.45 var(--sans);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  padding: 8px 10px;
+  font: 13px/1.45 var(--font-sans);
   resize: vertical;
+  transition: border-color 0.16s var(--ease), background 0.16s var(--ease);
 }
-.field input:focus, .field textarea:focus, .note-input:focus {
+.field input:focus, .field textarea:focus, .note-box:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--signal);
+  background: var(--surface-3);
 }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; }
-.tag {
-  font-family: var(--mono);
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 6px;
+
+/* Decision Dock */
+.dock {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.dec-btn {
+  padding: 8px 8px;
+  border: 1px solid var(--line);
   background: var(--surface-2);
-  border: 1px solid var(--border);
+  color: var(--muted);
+  font: 600 12px/1 var(--font-sans);
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.16s var(--ease);
+}
+.dec-btn:hover { border-color: var(--line-strong); color: var(--text); }
+.dec-btn.active[data-tone="ok"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.dec-btn.active[data-tone="warn"] { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+.dec-btn.active[data-tone="bad"] { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+.dec-btn.active[data-tone="info"] { background: var(--cyan-soft); border-color: var(--cyan); color: var(--cyan); }
+
+/* Audio Stems Rack (Stage 04) */
+.stem-rack { display: grid; gap: 10px; }
+.stem-card {
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  transition: border-color 0.2s var(--ease);
+}
+.stem-card.playing { border-color: var(--cyan); background: color-mix(in srgb, var(--cyan-soft) 50%, var(--surface-2)); }
+.stem-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.eq-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; opacity: 0.28; }
+.stem-card.playing .eq-bars { opacity: 1; }
+.eq-bars i {
+  display: block; width: 3px; height: 100%; background: var(--cyan);
+  transform-origin: bottom;
+}
+.stem-card.playing .eq-bars i:nth-child(1) { animation: barEq 0.55s ease-in-out infinite; }
+.stem-card.playing .eq-bars i:nth-child(2) { animation: barEq 0.42s ease-in-out 0.1s infinite; }
+.stem-card.playing .eq-bars i:nth-child(3) { animation: barEq 0.64s ease-in-out 0.2s infinite; }
+.eq-bars i:nth-child(4) { animation: barEq 0.48s ease-in-out 0.05s infinite; }
+.stem-card audio { width: 100%; height: 34px; }
+
+/* Prompt Disclosure */
+details.prompt-disc {
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  padding: 7px 11px;
+}
+details.prompt-disc summary {
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--muted);
 }
-details {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
-  background: var(--surface-2);
-}
-summary { cursor: pointer; font-size: 12px; color: var(--muted); font-weight: 600; }
-pre.prompt-box {
+pre.prompt-pre {
   margin: 8px 0 0;
   white-space: pre-wrap;
   word-break: break-word;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-2);
+  line-height: 1.5;
 }
-.dock {
+
+/* Rail List in Monitor Side */
+.rail-item {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-}
-.dec-btn {
-  flex: 1;
-  min-width: 74px;
-  padding: 7px 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--muted);
-  font: 600 12px/1 var(--sans);
-  cursor: pointer;
-}
-.dec-btn.active[data-tone="ok"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.dec-btn.active[data-tone="warn"] { background: var(--warm-soft); border-color: var(--warm); color: var(--warm); }
-.dec-btn.active[data-tone="bad"] { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
-.dec-btn.active[data-tone="info"] { background: var(--info-soft); border-color: var(--info); color: var(--info); }
-.seq-deck {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px;
-  margin-bottom: 20px;
-  display: grid;
-  grid-template-columns: minmax(320px, 1.4fr) 1fr;
-  gap: 16px;
-  align-items: start;
-}
-.seq-list { display: grid; gap: 6px; max-height: 360px; overflow-y: auto; }
-.seq-item {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 7px 10px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
+  gap: 10px;
+  padding: 8px;
+  border: 1px solid var(--line);
   background: var(--surface-2);
   cursor: pointer;
-  font-size: 12px;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
 }
-.seq-item.playing { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
-.stem-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
-.stem-row {
-  padding: 10px 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-.stem-row audio { width: 100%; margin-top: 6px; height: 34px; }
-.global-note {
+.rail-item:hover { border-color: var(--line-strong); background: var(--surface-3); }
+.rail-item.active { border-color: var(--signal); background: var(--signal-soft); }
+.rail-thumb { width: 64px; height: 36px; object-fit: cover; background: #000; border: 1px solid var(--line); flex-shrink: 0; }
+.rail-info { min-width: 0; flex: 1; }
+.rail-id { font-family: var(--font-cond); font-size: 14px; font-weight: 700; color: var(--text); }
+.rail-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Global Notes Box */
+.global-panel {
   margin-top: 24px;
+  padding: 16px 18px;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px;
+  border: 1px solid var(--line);
 }
-.toast {
+
+/* Bottom Stage Transition Dock */
+.gate-dock {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
-  background: var(--accent);
-  color: #fff;
-  padding: 11px 16px;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(10px);
-  transition: opacity .2s, transform .2s;
-  z-index: 90;
+  left: 0; right: 0; bottom: 0;
+  z-index: 55;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line-strong);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.toast.show { opacity: 1; transform: translateY(0); }
+.gate-center { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kbd-hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 10px;
+}
+
+/* Fullscreen Cinema Lightbox */
 .lightbox {
   position: fixed;
   inset: 0;
-  background: rgba(5, 8, 12, 0.92);
+  z-index: 100;
+  background: rgba(3, 5, 8, 0.94);
+  backdrop-filter: blur(10px);
   display: none;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex-direction: column;
-  padding: 24px;
-  z-index: 100;
+  padding: 28px;
 }
-.lightbox.open { display: flex; }
-.lightbox img { max-width: 94vw; max-height: 82vh; border-radius: 8px; border: 1px solid #334155; }
-.lightbox-cap { margin-top: 12px; color: #e2e8f0; font-size: 14px; text-align: center; }
-@media (max-width: 820px) {
-  .cards.grid-2, .seq-deck { grid-template-columns: 1fr; }
+.lightbox.open { display: flex; animation: fadeScale 0.22s var(--ease); }
+.lightbox-frame {
+  position: relative;
+  max-width: 92vw;
+  max-height: 82vh;
+  border: 1px solid var(--line-strong);
+  background: #000;
+}
+.lightbox-frame img { max-width: 92vw; max-height: 82vh; display: block; object-fit: contain; }
+.lightbox-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+
+.toast {
+  position: fixed;
+  bottom: 76px;
+  right: 24px;
+  z-index: 95;
+  padding: 11px 16px;
+  background: var(--signal);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid rgba(255,255,255,0.22);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+}
+.toast.show { opacity: 1; transform: translateY(0); }
+
+@media (max-width: 1160px) {
+  .nav-bar { flex-wrap: wrap; }
+}
+@media (max-width: 980px) {
+  .brief-matrix, .monitor-shell, .module-grid.cols-2 { grid-template-columns: 1fr; }
+  .conduit { width: 100%; overflow-x: auto; }
+  .kbd-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <span class="stage-pill" id="stagePill"></span>
-    <div>
-      <h1 class="top-title" id="pageTitle"></h1>
-      <div class="top-sub" id="pageSub"></div>
+
+<header class="console-top">
+  <div class="telemetry-strip mono">
+    <div class="tele-group">
+      <span class="tele-item"><span class="live-dot"></span><b>DI SCREENING ROOM</b></span>
+      <span class="tele-item" id="teleModule"></span>
+      <span class="tele-item" id="teleSpec"></span>
+    </div>
+    <div class="tele-group">
+      <span class="tele-item" id="teleProgress"></span>
+      <span class="tele-item" id="teleModels"></span>
+      <button class="tele-btn" id="themeBtn" type="button">DARK / BLUEPRINT</button>
     </div>
   </div>
-  <div class="top-actions">
-    <span class="stat-chip" id="statChip"></span>
-    <button class="btn" id="approveAllBtn" type="button">全部标记通过</button>
-    <button class="btn" id="themeBtn" type="button">浅色/深色</button>
-    <button class="btn btn-primary" id="copyBtn" type="button">一键复制审阅反馈</button>
+  <div class="nav-bar">
+    <div class="brand-block">
+      <div class="stage-index"><span id="stageNum"></span></div>
+      <div>
+        <div class="film-title-row">
+          <h1 class="film-title" id="filmTitle"></h1>
+          <span class="stage-name" id="stageTitle"></span>
+        </div>
+        <div class="stage-sub" id="stageSub"></div>
+      </div>
+    </div>
+    <nav class="conduit" id="conduitNav" aria-label="审片阶段导航"></nav>
   </div>
 </header>
 
-<main class="container">
-  <div class="stage-nav" id="stageNav"></div>
-  <section class="brief-grid" id="briefGrid"></section>
-  <section id="mainContent"></section>
-  <section class="global-note">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <strong style="font-size:14px;">整片补充意见（可选）</strong>
-      <span style="font-size:12px;color:var(--muted);">所有修改自动存入本机浏览器，刷新不丢失</span>
+<main class="workspace">
+  <section id="briefSlot" class="reveal"></section>
+  <section id="stageWorkspace"></section>
+  <section class="global-panel reveal">
+    <div class="cell-label">
+      <span>DIRECTOR NOTES // 本关整片补充指令</span>
+      <code>LOCALSTORAGE AUTO-SYNC</code>
     </div>
-    <textarea class="note-input" id="globalNote" rows="3" placeholder="写下整体节奏、色系、配乐或下一步指令（例如：除标注镜头外全部通过，进入下一关）"></textarea>
+    <textarea class="note-box" id="globalNote" rows="3" placeholder="写下整体节奏、光色、配乐或放行指令（例如：除标注镜头外其余全部锁定，直接进入下一关）"></textarea>
   </section>
 </main>
 
-<div class="lightbox" id="lightbox">
-  <img id="lbImg" alt="">
-  <div class="lightbox-cap" id="lbCap"></div>
+<footer class="gate-dock">
+  <div class="ctrl-row">
+    <a class="btn" id="prevGateBtn" href="#">
+      <svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg><span id="prevGateLbl">回看上一关</span>
+    </a>
+    <span class="kbd-hint" id="kbdHint"></span>
+  </div>
+  <div class="gate-center">
+    <button class="btn btn-ghost" id="approveAllBtn" type="button">
+      <svg viewBox="0 0 16 16"><path d="M2.5 8.5l3.5 3.5 7.5-8"/></svg>未标项全通过
+    </button>
+    <button class="btn" id="copyAllBtn" type="button">
+      <svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/><path d="M6 1h8v8"/></svg>复制跨关总审阅
+    </button>
+    <button class="btn btn-signal" id="copyBtn" type="button">
+      <svg viewBox="0 0 16 16"><path d="M5 3H3v10h10v-2M7 2h7v7M7 9l7-7"/></svg>一键复制本关审阅反馈
+    </button>
+    <a class="btn" id="nextGateBtn" href="#">
+      <span id="nextGateLbl">进入下一关</span><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg>
+    </a>
+  </div>
+</footer>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+  <div class="lightbox-frame corners"><img id="lbImg" alt=""></div>
+  <div class="lightbox-bar mono">
+    <span id="lbCap"></span>
+    <button class="btn btn-ghost" id="lbClose" type="button">ESC 关闭</button>
+  </div>
 </div>
-<div class="toast" id="toast">已复制结构化 Markdown 反馈，直接粘贴回对话即可</div>
+<div class="toast" id="toast"></div>
 
 <script id="mm-data" type="application/json">__JSON_DATA__</script>
 <script>
 (() => {
   const DATA = JSON.parse(document.getElementById("mm-data").textContent);
-  const { stage, meta, project } = DATA;
-  const storeKey = `movie-maker:${project.id || project.title || "film"}:${stage}`;
-  const state = JSON.parse(localStorage.getItem(storeKey) || "{}");
-  state.items = state.items || {};
-  state.edits = state.edits || {};
-  state.globalNote = state.globalNote || "";
+  const { stage, meta, stages, project } = DATA;
+  const projKey = project.id || project.title || "film";
+  const keyFor = (st) => `movie-maker-v2:${projKey}:${st}`;
+  const loadState = (st) => {
+    try {
+      const s = JSON.parse(localStorage.getItem(keyFor(st)) || "{}");
+      return { items: s.items || {}, edits: s.edits || {}, globalNote: s.globalNote || "" };
+    } catch { return { items: {}, edits: {}, globalNote: "" }; }
+  };
 
+  const state = loadState(stage);
   const save = () => {
-    localStorage.setItem(storeKey, JSON.stringify(state));
-    updateStats();
+    localStorage.setItem(keyFor(stage), JSON.stringify(state));
+    refreshTelemetry();
+    renderConduit();
+    if (stage === "clips") updateFilmstripColors();
   };
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const getItem = (id) => (state.items[id] = state.items[id] || { decision: "", note: "" });
+  const getEdit = (id) => (state.edits[id] = state.edits[id] || {});
+  const fmtTC = (sec) => {
+    const s = Math.max(0, Number(sec) || 0);
+    const mm = String(Math.floor(s / 60)).padStart(2, "0");
+    const ss = String(Math.floor(s % 60)).padStart(2, "0");
+    const ff = String(Math.floor((s % 1) * 24)).padStart(2, "0");
+    return `00:${mm}:${ss}:${ff}`;
+  };
 
-  document.getElementById("stagePill").textContent = `STAGE ${meta.num} · ${stage.toUpperCase()}`;
-  document.getElementById("pageTitle").textContent = `${project.title || "Movie Maker"} — ${meta.title}`;
-  document.getElementById("pageSub").textContent = meta.subtitle;
+  // Header & Telemetry
+  document.getElementById("stageNum").textContent = meta.num;
+  document.getElementById("filmTitle").textContent = project.title || "Movie Maker";
+  document.getElementById("stageTitle").textContent = `· ${meta.title}`;
+  document.getElementById("stageSub").textContent = meta.subtitle;
 
-  const allStages = [
-    ["storyboard", "01 故事与分镜"],
-    ["keyframes", "02 母图与关键帧"],
-    ["clips", "03 动态样片"],
-    ["cut", "04 精剪与配乐"],
-    ["delivery", "05 高清交付"],
-  ];
-  document.getElementById("stageNav").innerHTML = allStages
-    .map(([k, lbl]) => `<span class="stage-step ${k === stage ? "active" : ""}">${lbl}</span>`)
-    .join("");
+  const shotCount = (project.shots || []).length;
+  const assetCount = (project.assets || []).length;
+  document.getElementById("teleModule").innerHTML = `MODULE GRID: <b>${stage === "keyframes" ? `2×${Math.ceil(assetCount / 2)}` : `2×${Math.ceil(shotCount / 2)}`}</b> · STAGE <b>${meta.num}/05</b>`;
+  document.getElementById("teleSpec").innerHTML = `FORMAT: <b>${esc(project.aspect || "16:9")} · 24.000 FPS · ${esc(project.duration_target || "90s")}</b>`;
+  const modelList = Object.values(project.models || {})
+    .filter(Boolean)
+    .map((m) => String(m).replace(/\s*\([^)]*\)/g, ""))
+    .join(" · ");
+  document.getElementById("teleModels").innerHTML = modelList ? `ENGINE: <b>${esc(modelList)}</b>` : "";
 
-  const briefParts = [];
-  if (project.intent || project.logline || project.duration_target) {
-    briefParts.push(`<div class="panel"><h3>项目简报</h3>
-      <div style="font-size:13px;">${esc(project.logline || project.intent || "")}</div>
-      <div class="tags" style="margin-top:8px;">
-        ${project.duration_target ? `<span class="tag">目标片长 ${esc(project.duration_target)}</span>` : ""}
-        ${project.aspect ? `<span class="tag">画幅 ${esc(project.aspect)}</span>` : ""}
-        ${project.dialogue_mode ? `<span class="tag">叙事 ${esc(project.dialogue_mode)}</span>` : ""}
-        ${project.models?.image ? `<span class="tag">生图 ${esc(project.models.image)}</span>` : ""}
-        ${project.models?.video ? `<span class="tag">视频 ${esc(project.models.video)}</span>` : ""}
-        ${project.models?.music ? `<span class="tag">配乐 ${esc(project.models.music)}</span>` : ""}
-      </div></div>`);
+  // Theme restore
+  const savedTheme = localStorage.getItem("movie-maker-v2:theme");
+  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+
+  // Conduit Nav (5 Stages with Cross-Stage Lookback & Progress)
+  const renderConduit = () => {
+    const nav = document.getElementById("conduitNav");
+    nav.innerHTML = stages.map((st) => {
+      const stState = st.key === stage ? state : loadState(st.key);
+      const count = Object.values(stState.items).filter((x) => x.decision).length;
+      const expected = st.key === "keyframes" ? assetCount : (st.key === "storyboard" || st.key === "clips" ? shotCount : 4);
+      const isDone = count > 0 && count >= expected && st.key !== stage;
+      const cls = [
+        "conduit-step",
+        st.key === stage ? "active" : "",
+        !st.available ? "locked" : "",
+        isDone ? "done" : "",
+      ].filter(Boolean).join(" ");
+      const badge = !st.available ? "LOCKED" : (count ? `${count}/${expected}` : (st.key === stage ? "LIVE" : "VIEW"));
+      return `<a class="${cls}" href="${esc(st.file)}" title="${st.available ? "点击切换审阅此阶段" : "尚未生成该阶段"}">
+        <span class="conduit-num">${esc(st.num)}</span>
+        <span>${esc(st.label)}</span>
+        <span class="conduit-badge">${badge}</span>
+      </a>`;
+    }).join("");
+  };
+
+  // Prev / Next Gate Buttons
+  const curIdx = stages.findIndex((s) => s.key === stage);
+  const prevStage = curIdx > 0 ? stages[curIdx - 1] : null;
+  const nextStage = curIdx < stages.length - 1 ? stages[curIdx + 1] : null;
+  const prevBtn = document.getElementById("prevGateBtn");
+  const nextBtn = document.getElementById("nextGateBtn");
+  if (prevStage && prevStage.available) {
+    prevBtn.href = prevStage.file;
+    document.getElementById("prevGateLbl").textContent = `回看 ${prevStage.num} ${prevStage.label}`;
+  } else {
+    prevBtn.setAttribute("aria-disabled", "true");
   }
-  if (project.palette && project.palette.length) {
-    briefParts.push(`<div class="panel"><h3>全局视觉色板</h3><div class="palette">${
-      project.palette.map((c) => `<span class="swatch"><span class="swatch-dot" style="background:${esc(c.hex)}"></span><span>${esc(c.name)} <code>${esc(c.hex)}</code></span></span>`).join("")
-    }</div>${project.continuity ? `<div style="margin-top:8px;font-size:12px;color:var(--muted);">${esc(project.continuity)}</div>` : ""}</div>`);
+  if (nextStage && nextStage.available) {
+    nextBtn.href = nextStage.file;
+    document.getElementById("nextGateLbl").textContent = `进入 ${nextStage.num} ${nextStage.label}`;
+  } else {
+    nextBtn.setAttribute("aria-disabled", "true");
+    document.getElementById("nextGateLbl").textContent = nextStage ? `下一关 ${nextStage.num} 待生成` : "已达终审交付";
   }
-  if (project.sound_design) {
-    briefParts.push(`<div class="panel"><h3>声音与配乐设计</h3><div style="font-size:13px;">${esc(project.sound_design)}</div></div>`);
-  }
-  document.getElementById("briefGrid").innerHTML = briefParts.join("");
 
-  const getItemState = (id) => (state.items[id] = state.items[id] || { decision: "", note: "" });
-  const getEditState = (id) => (state.edits[id] = state.edits[id] || {});
+  // Brief Matrix (Expanded on Stage 01; Compact Collapsible LUT Strip on Stages 02-05 so 16:9 Monitor fills Fold 1!)
+  const briefInner = `<div class="brief-matrix">
+    <div class="brief-cell">
+      <div class="cell-label"><span>NARRATIVE BRIEF // 故事与叙事</span><code>${esc(project.dialogue_mode || "CINEMA")}</code></div>
+      <p class="logline-text">${esc(project.logline || project.intent || "")}</p>
+      <div class="chip-row">
+        <span class="chip">SHOTS: ${shotCount}</span>
+        <span class="chip">ANCHORS: ${assetCount}</span>
+        ${project.mode ? `<span class="chip">MODE: ${esc(project.mode.toUpperCase())}</span>` : ""}
+      </div>
+    </div>
+    <div class="brief-cell">
+      <div class="cell-label"><span>COLOR LUT // 全局视觉色板</span><code>CALIBRATED</code></div>
+      <div class="lut-row">${(project.palette || []).map((c) => `
+        <div class="lut-bar">
+          <span class="lut-left"><span class="lut-chip" style="background:${esc(c.hex)}"></span><span>${esc(c.name)}</span></span>
+          <span class="mono" style="font-size:11px;color:var(--muted);">${esc(c.hex)}</span>
+        </div>`).join("")}
+      </div>
+    </div>
+    <div class="brief-cell">
+      <div class="cell-label"><span>AUDIO ARCHITECTURE // 声音与配乐</span><code>48KHZ · STEMS</code></div>
+      <div style="font-size:12.5px;color:var(--text-2);">${esc(project.sound_design || "无 BGM 纯净环境拟音 + 整轨电影原声配乐")}</div>
+    </div>
+  </div>`;
+  const briefSlot = document.getElementById("briefSlot");
+  if (stage === "storyboard") {
+    briefSlot.innerHTML = briefInner;
+  } else {
+    const swatches = (project.palette || []).map((c) => `<span class="mini-swatch" style="background:${esc(c.hex)}" title="${esc(c.name)} ${esc(c.hex)}"></span>`).join("");
+    briefSlot.innerHTML = `<details class="brief-fold"><summary>
+      <span><strong class="cond" style="color:var(--cyan);margin-right:8px;">BRIEF &amp; LUT</strong>${esc((project.logline || "").slice(0, 62))}${(project.logline || "").length > 62 ? "…" : ""}</span>
+      <span class="mini-swatches">${swatches}<span class="mono" style="font-size:10.5px;color:var(--muted);margin-left:6px;">展开项目简报 ▾</span></span>
+    </summary>${briefInner}</details>`;
+  }
 
   const makeDock = (id) => {
-    const cur = getItemState(id).decision;
+    const cur = getItem(id).decision;
     return `<div class="dock">${meta.decisions.map(([val, lbl, tone]) =>
       `<button class="dec-btn ${cur === val ? "active" : ""}" data-id="${esc(id)}" data-val="${val}" data-tone="${tone}" type="button">${lbl}</button>`
     ).join("")}</div>`;
   };
 
   let trackedIds = [];
-  const main = document.getElementById("mainContent");
+  const ws = document.getElementById("stageWorkspace");
 
+  // =========================================================================
+  // STAGE 01: STORYBOARD
+  // =========================================================================
   if (stage === "storyboard") {
     const shots = project.shots || [];
     trackedIds = shots.map((s) => s.id);
-    main.innerHTML = `<div class="cards">${shots.map((s, idx) => {
-      const ed = getEditState(s.id);
-      const st = getItemState(s.id);
-      return `<article class="card" data-card="${esc(s.id)}" data-decision="${esc(st.decision)}">
+    document.getElementById("kbdHint").innerHTML = `点击任意文本框直接改写分镜 · 改完点右侧一键复制`;
+    ws.innerHTML = `<div class="module-grid cols-1">${shots.map((s, idx) => {
+      const ed = getEdit(s.id);
+      const st = getItem(s.id);
+      return `<article class="shot-card corners reveal" style="animation-delay:${Math.min(idx * 35, 350)}ms" data-card="${esc(s.id)}" data-decision="${esc(st.decision)}">
         <div class="card-head">
-          <div><span class="card-id">${esc(s.id)}</span> · <strong>${esc(s.scene || `第 ${idx + 1} 镜`)}</strong></div>
-          <div class="card-meta">${esc(s.timecode || "")} · ${esc(s.duration || "")}s · ${esc(s.mode || "r2v")}</div>
+          <div class="card-id-wrap">
+            <span class="card-code">${esc(s.id)}</span>
+            <span class="card-title">${esc(s.scene || `镜头 ${idx + 1}`)}</span>
+          </div>
+          <span class="card-tc">${esc(s.timecode || "")} · ${esc(s.duration || "")}S · ${esc(String(s.mode || "R2V").toUpperCase())}</span>
         </div>
         <div class="card-body">
-          <div class="field-grid">
-            <div class="field"><label>时长 (秒)</label><input data-edit="${esc(s.id)}" data-field="duration" value="${esc(ed.duration ?? s.duration ?? "")}"></div>
-            <div class="field"><label>景别</label><input data-edit="${esc(s.id)}" data-field="shot_size" value="${esc(ed.shot_size ?? s.shot_size ?? "")}"></div>
-            <div class="field"><label>运镜</label><input data-edit="${esc(s.id)}" data-field="camera" value="${esc(ed.camera ?? s.camera ?? "")}"></div>
+          <div class="field-row">
+            <div class="field"><label>时长 (SEC)</label><input class="mono" data-edit="${esc(s.id)}" data-field="duration" value="${esc(ed.duration ?? s.duration ?? "")}"></div>
+            <div class="field"><label>景别 (SHOT SIZE)</label><input data-edit="${esc(s.id)}" data-field="shot_size" value="${esc(ed.shot_size ?? s.shot_size ?? "")}"></div>
+            <div class="field"><label>运镜 (CAMERA MOVE)</label><input data-edit="${esc(s.id)}" data-field="camera" value="${esc(ed.camera ?? s.camera ?? "")}"></div>
           </div>
-          <div class="field"><label>画面内容与动作（可直接改写）</label><textarea rows="2" data-edit="${esc(s.id)}" data-field="action">${esc(ed.action ?? s.action ?? "")}</textarea></div>
-          <div class="field-grid">
-            <div class="field"><label>光影与氛围</label><textarea rows="2" data-edit="${esc(s.id)}" data-field="lighting">${esc(ed.lighting ?? s.lighting ?? "")}</textarea></div>
-            <div class="field"><label>声音 / 台词 / 环境拟音</label><textarea rows="2" data-edit="${esc(s.id)}" data-field="audio">${esc(ed.audio ?? s.audio ?? "")}</textarea></div>
+          <div class="field"><label>画面内容与动作（可直接编辑改写）</label><textarea rows="2" data-edit="${esc(s.id)}" data-field="action">${esc(ed.action ?? s.action ?? "")}</textarea></div>
+          <div class="field-row">
+            <div class="field"><label>光影与氛围 (LIGHTING)</label><textarea rows="2" data-edit="${esc(s.id)}" data-field="lighting">${esc(ed.lighting ?? s.lighting ?? "")}</textarea></div>
+            <div class="field"><label>声音 / 台词 / 环境拟音 (AUDIO)</label><textarea rows="2" data-edit="${esc(s.id)}" data-field="audio">${esc(ed.audio ?? s.audio ?? "")}</textarea></div>
           </div>
-          ${s.refs?.length ? `<div class="tags">${s.refs.map((r) => `<span class="tag">ref: ${esc(r)}</span>`).join("")}</div>` : ""}
-          <input class="note-input" data-note="${esc(s.id)}" placeholder="本镜补充修改说明（可选）..." value="${esc(st.note)}">
+          ${s.refs?.length ? `<div class="chip-row">${s.refs.map((r) => `<span class="chip">REF: ${esc(r)}</span>`).join("")}</div>` : ""}
+          <input class="note-box" data-note="${esc(s.id)}" placeholder="本镜审阅备注（可选）..." value="${esc(st.note)}">
           ${makeDock(s.id)}
-        </div>
-      </article>`;
-    }).join("")}</div>`;
-  } else if (stage === "keyframes") {
-    const assets = project.assets || [];
-    trackedIds = assets.map((a) => a.id);
-    main.innerHTML = `<div class="cards grid-2">${assets.map((a) => {
-      const st = getItemState(a.id);
-      return `<article class="card" data-card="${esc(a.id)}" data-decision="${esc(st.decision)}">
-        <div class="card-head">
-          <div><span class="card-id">${esc(a.id)}</span> · <strong>${esc(a.role || a.title || "")}</strong></div>
-          <div class="card-meta">${esc(a.model || "Nano Banana 3")} ${a.aspect ? "· " + esc(a.aspect) : ""}</div>
-        </div>
-        <div class="card-body">
-          <div class="media-box">${a.src ? `<img src="${esc(a.src)}" alt="${esc(a.id)}" data-zoom="${esc(a.id)} · ${esc(a.role || "")}">` : `<span class="card-meta">待生成图片</span>`}</div>
-          ${a.refs?.length ? `<div class="tags">${a.refs.map((r) => `<span class="tag">基于: ${esc(r)}</span>`).join("")}</div>` : ""}
-          ${a.prompt ? `<details><summary>查看生成提示词</summary><pre class="prompt-box">${esc(a.prompt)}</pre></details>` : ""}
-          <input class="note-input" data-note="${esc(a.id)}" placeholder="填写重绘意见（如：换衣领颜色、人物更年轻、调整视角）..." value="${esc(st.note)}">
-          ${makeDock(a.id)}
-        </div>
-      </article>`;
-    }).join("")}</div>`;
-  } else if (stage === "clips") {
-    const shots = project.shots || [];
-    trackedIds = shots.map((s) => s.id);
-    const playable = shots.filter((s) => s.hd_src || s.clip_src);
-    const seqHtml = playable.length ? `<div class="seq-deck">
-      <div>
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <strong style="font-size:14px;">全片连续串播预览（Play All）</strong>
-          <div style="display:flex;gap:8px;">
-            <button class="btn" id="seqPlayBtn" type="button">从第 1 镜连播</button>
-            <span class="stat-chip" id="seqNow">就绪</span>
-          </div>
-        </div>
-        <div class="media-box"><video id="seqPlayer" controls playsinline></video></div>
-      </div>
-      <div class="seq-list" id="seqList">${playable.map((s, i) =>
-        `<div class="seq-item" data-seq-idx="${i}"><span><strong>${esc(s.id)}</strong> · ${esc(s.scene || "")}</span><span class="card-meta">${esc(s.duration || "")}s</span></div>`
-      ).join("")}</div>
-    </div>` : "";
-
-    main.innerHTML = seqHtml + `<div class="cards grid-2">${shots.map((s) => {
-      const st = getItemState(s.id);
-      const ed = getEditState(s.id);
-      const vsrc = s.hd_src || s.clip_src;
-      return `<article class="card" data-card="${esc(s.id)}" data-decision="${esc(st.decision)}">
-        <div class="card-head">
-          <div><span class="card-id">${esc(s.id)}</span> · <strong>${esc(s.scene || "")}</strong></div>
-          <div class="card-meta">${esc(s.duration || "")}s · ${esc(s.mode || "r2v")}</div>
-        </div>
-        <div class="card-body">
-          <div class="media-box">${vsrc ? `<video src="${esc(vsrc)}" controls preload="metadata" playsinline></video>` : `<span class="card-meta">待生成视频</span>`}</div>
-          <div style="font-size:12.5px;color:var(--muted);">${esc(s.action || "")}</div>
-          <div class="field-grid">
-            <div class="field"><label>入点 trim_start (s)</label><input data-edit="${esc(s.id)}" data-field="trim_start" value="${esc(ed.trim_start ?? s.trim_start ?? 0.05)}"></div>
-            <div class="field"><label>出点 trim_end (s)</label><input data-edit="${esc(s.id)}" data-field="trim_end" value="${esc(ed.trim_end ?? s.trim_end ?? s.duration ?? "")}"></div>
-            <div class="field"><label>后置溶叠 xfade (s)</label><input data-edit="${esc(s.id)}" data-field="xfade_after" value="${esc(ed.xfade_after ?? s.xfade_after ?? 0.25)}"></div>
-          </div>
-          <input class="note-input" data-note="${esc(s.id)}" placeholder="填写重抽/裁切/音效意见（如：第 3 秒有穿帮、裁掉前 0.5 秒、保留风声）..." value="${esc(st.note)}">
-          ${makeDock(s.id)}
-        </div>
-      </article>`;
-    }).join("")}</div>`;
-
-    if (playable.length) {
-      const player = document.getElementById("seqPlayer");
-      const now = document.getElementById("seqNow");
-      const items = [...document.querySelectorAll(".seq-item")];
-      let idx = 0;
-      const loadIdx = (i, autoplay) => {
-        idx = i;
-        const s = playable[i];
-        player.src = s.hd_src || s.clip_src;
-        now.textContent = `${s.id} (${i + 1}/${playable.length})`;
-        items.forEach((el, k) => el.classList.toggle("playing", k === i));
-        if (autoplay) player.play().catch(() => {});
-      };
-      loadIdx(0, false);
-      player.addEventListener("ended", () => { if (idx + 1 < playable.length) loadIdx(idx + 1, true); });
-      document.getElementById("seqPlayBtn").addEventListener("click", () => loadIdx(0, true));
-      items.forEach((el) => el.addEventListener("click", () => loadIdx(Number(el.dataset.seqIdx), true)));
-    }
-  } else {
-    const bundle = stage === "delivery" ? (project.delivery || project.cut || {}) : (project.cut || {});
-    const blocks = [
-      { id: "MASTER_VIDEO", title: "全片母带成片", type: "video", src: bundle.video_src, specs: bundle.specs },
-      { id: "AUDIO_STEMS", title: "独立无损分轨试听", type: "stems", stems: (project.cut && project.cut.stems) || [] },
-      { id: "COVER_3X4", title: "封面海报（3:4）", type: "cover", src: bundle.cover_src },
-      { id: "QA_SHEET", title: "全片 QA 联系表", type: "qa", src: bundle.qa_sheet_src },
-    ].filter((b) => (b.type === "stems" ? b.stems.length > 0 : Boolean(b.src)));
-    trackedIds = blocks.map((b) => b.id);
-
-    main.innerHTML = `<div class="cards grid-2">${blocks.map((b) => {
-      const st = getItemState(b.id);
-      let body = "";
-      if (b.type === "video") {
-        body = `<div class="media-box"><video src="${esc(b.src)}" controls playsinline></video></div>`;
-        if (b.specs) {
-          body += `<div class="tags">${Object.entries(b.specs).map(([k, v]) => `<span class="tag">${esc(k)}: ${esc(v)}</span>`).join("")}</div>`;
-        }
-      } else if (b.type === "stems") {
-        body = `<div class="stem-grid">${b.stems.map((s) =>
-          `<div class="stem-row"><strong style="font-size:12px;">${esc(s.label || s.id)}</strong><audio src="${esc(s.src)}" controls preload="metadata"></audio></div>`
-        ).join("")}</div>`;
-      } else {
-        body = `<div class="media-box ${b.type === "cover" ? "portrait" : ""}"><img src="${esc(b.src)}" alt="${esc(b.title)}" data-zoom="${esc(b.title)}"></div>`;
-      }
-      return `<article class="card" data-card="${esc(b.id)}" data-decision="${esc(st.decision)}">
-        <div class="card-head"><div><span class="card-id">${esc(b.id)}</span> · <strong>${esc(b.title)}</strong></div></div>
-        <div class="card-body">
-          ${body}
-          <input class="note-input" data-note="${esc(b.id)}" placeholder="填写精修意见（可选）..." value="${esc(st.note)}">
-          ${makeDock(b.id)}
         </div>
       </article>`;
     }).join("")}</div>`;
   }
 
-  const updateStats = () => {
-    const done = trackedIds.filter((id) => state.items[id]?.decision).length;
-    document.getElementById("statChip").textContent = `已审 ${done} / ${trackedIds.length}`;
-  };
-  updateStats();
+  // =========================================================================
+  // STAGE 02: KEYFRAMES (Hero Calibrated Monitor + Optical Grid + Asset Grid)
+  // =========================================================================
+  else if (stage === "keyframes") {
+    const assets = project.assets || [];
+    trackedIds = assets.map((a) => a.id);
+    document.getElementById("kbdHint").innerHTML = `<span class="kbd">←</span> <span class="kbd">→</span> 切换母图 · <span class="kbd">G</span> 光学网格 · <span class="kbd">1-4</span> 快捷判定`;
 
+    const monitorHtml = assets.length ? `
+      <div class="monitor-shell reveal">
+        <div class="monitor-stage">
+          <div class="monitor-head">
+            <div class="card-id-wrap">
+              <span class="card-code" id="kfHeroCode"></span>
+              <span class="card-title" id="kfHeroRole" style="color:#edf1f5;"></span>
+            </div>
+            <div class="ctrl-row">
+              <button class="btn btn-ghost" id="guideToggle" type="button">光学网格 / 2.39:1</button>
+              <button class="btn btn-ghost" id="kfZoomBtn" type="button">全屏灯箱</button>
+            </div>
+          </div>
+          <div class="viewport-frame">
+            <img id="kfHeroImg" alt="">
+            <div class="optical-guide" id="opticalGuide">
+              <div class="g-thirds"></div><div class="g-scope"></div><div class="g-cross"></div>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <span class="mono" style="font-size:11px;color:#8b98a8;" id="kfHeroMeta"></span>
+            <div style="min-width:300px;flex:1;max-width:440px;" id="kfHeroDock"></div>
+          </div>
+        </div>
+        <div class="monitor-side">
+          <div class="cell-label"><span>ASSET REEL // 母图队列</span><code>${assets.length} PLATES</code></div>
+          <div style="display:grid;gap:6px;" id="kfRail">${assets.map((a, i) => `
+            <div class="rail-item" data-kf-idx="${i}">
+              ${a.src ? `<img class="rail-thumb" src="${esc(a.src)}" alt="">` : `<div class="rail-thumb"></div>`}
+              <div class="rail-info">
+                <div class="rail-id">${esc(a.id)}</div>
+                <div class="rail-sub">${esc(a.role || "")}</div>
+              </div>
+              <span class="mono" style="font-size:10px;color:var(--muted);" data-rail-st="${esc(a.id)}"></span>
+            </div>`).join("")}
+          </div>
+        </div>
+      </div>` : "";
+
+    const gridHtml = `<div class="module-grid cols-2">${assets.map((a, idx) => {
+      const st = getItem(a.id);
+      return `<article class="shot-card corners reveal" style="animation-delay:${Math.min(idx * 40, 360)}ms" data-card="${esc(a.id)}" data-decision="${esc(st.decision)}">
+        <div class="card-head">
+          <div class="card-id-wrap">
+            <span class="card-code">${esc(a.id)}</span>
+            <span class="card-title">${esc(a.role || "")}</span>
+          </div>
+          <span class="card-tc">${esc(a.model || "NANO BANANA 3")} · ${esc(a.aspect || "16:9")}</span>
+        </div>
+        <div class="card-body">
+          <div class="media-wrap">${a.src ? `<img src="${esc(a.src)}" alt="${esc(a.id)}" data-zoom="${esc(a.id)} · ${esc(a.role || "")}">` : `<span class="mono" style="color:var(--muted);">PENDING</span>`}</div>
+          ${a.refs?.length ? `<div class="chip-row">${a.refs.map((r) => `<span class="chip">DERIVED FROM: ${esc(r)}</span>`).join("")}</div>` : ""}
+          ${a.prompt ? `<details class="prompt-disc"><summary>PROMPT // 查看英文生图提示词</summary><pre class="prompt-pre">${esc(a.prompt)}</pre></details>` : ""}
+          <input class="note-box" data-note="${esc(a.id)}" placeholder="填写重绘意见（如：骨相、服饰颜色、字形、光影调整）..." value="${esc(st.note)}">
+          ${makeDock(a.id)}
+        </div>
+      </article>`;
+    }).join("")}</div>`;
+
+    ws.innerHTML = monitorHtml + gridHtml;
+
+    if (assets.length) {
+      let activeKf = 0;
+      const selectKf = (i) => {
+        activeKf = (i + assets.length) % assets.length;
+        const a = assets[activeKf];
+        document.getElementById("kfHeroCode").textContent = a.id;
+        document.getElementById("kfHeroRole").textContent = a.role || "";
+        const img = document.getElementById("kfHeroImg");
+        img.src = a.src || "";
+        img.dataset.zoom = `${a.id} · ${a.role || ""}`;
+        document.getElementById("kfHeroMeta").textContent = `${a.model || "Nano Banana 3"} · ${a.aspect || "16:9"} · ${a.refs?.length ? "REFS: " + a.refs.join(", ") : "BASE ANCHOR"}`;
+        document.getElementById("kfHeroDock").innerHTML = makeDock(a.id);
+        document.querySelectorAll(".rail-item").forEach((el, k) => el.classList.toggle("active", k === activeKf));
+      };
+      selectKf(0);
+      document.querySelectorAll(".rail-item").forEach((el) => el.addEventListener("click", () => selectKf(Number(el.dataset.kfIdx))));
+      document.getElementById("guideToggle").addEventListener("click", () => document.getElementById("opticalGuide").classList.toggle("on"));
+      document.getElementById("kfZoomBtn").addEventListener("click", () => {
+        const img = document.getElementById("kfHeroImg");
+        if (img.src) openLightbox(img.src, img.dataset.zoom);
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.target.matches("input,textarea")) return;
+        if (e.key === "ArrowRight") selectKf(activeKf + 1);
+        else if (e.key === "ArrowLeft") selectKf(activeKf - 1);
+        else if (e.key.toLowerCase() === "g") document.getElementById("opticalGuide").classList.toggle("on");
+        else if (["1", "2", "3", "4"].includes(e.key)) {
+          const dec = meta.decisions[Number(e.key) - 1];
+          if (dec) { applyDecision(assets[activeKf].id, dec[0]); selectKf(activeKf); }
+        }
+      });
+    }
+  }
+
+  // =========================================================================
+  // STAGE 03: CLIPS (Theatrical Filmstrip Screening Deck + Ref Lookback)
+  // =========================================================================
+  else if (stage === "clips") {
+    const shots = project.shots || [];
+    trackedIds = shots.map((s) => s.id);
+    const playable = shots.filter((s) => s.hd_src || s.clip_src);
+    document.getElementById("kbdHint").innerHTML = `<span class="kbd">Space</span> 播停 · <span class="kbd">←</span> <span class="kbd">→</span> 切镜 · <span class="kbd">G</span> 辅助线 · <span class="kbd">1-4</span> 快捷判定`;
+
+    const totalDur = playable.reduce((acc, s) => acc + (Number(s.duration) || 6), 0) || 1;
+    const deckHtml = playable.length ? `
+      <div class="monitor-shell reveal">
+        <div class="monitor-stage">
+          <div class="monitor-head">
+            <div class="card-id-wrap">
+              <span class="card-code" id="seqCode"></span>
+              <span class="card-title" id="seqTitle" style="color:#edf1f5;"></span>
+            </div>
+            <div class="ctrl-row">
+              <span class="mono" style="font-size:12px;color:var(--cyan);" id="seqTC">00:00:00:00</span>
+              <button class="btn btn-ghost" id="seqGuideBtn" type="button">2.39:1 辅助线</button>
+              <button class="btn btn-signal" id="seqPlayAll" type="button">从第 1 镜连播</button>
+            </div>
+          </div>
+          <div class="viewport-frame">
+            <video id="seqPlayer" controls playsinline></video>
+            <div class="optical-guide" id="seqGuide"><div class="g-thirds"></div><div class="g-scope"></div><div class="g-cross"></div></div>
+          </div>
+          <div class="filmstrip" id="filmstrip">${playable.map((s, i) => {
+            const pct = ((Number(s.duration) || 6) / totalDur * 100).toFixed(2);
+            return `<button class="fs-cell" data-fs-idx="${i}" data-fs-id="${esc(s.id)}" style="flex:0 0 ${pct}%;" title="${esc(s.id)} · ${esc(s.scene || "")}">${esc(s.id.replace("SHOT_", ""))}</button>`;
+          }).join("")}</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+            <span style="font-size:12px;color:#94a3b8;flex:1;" id="seqBeat"></span>
+            <div style="min-width:290px;" id="seqDock"></div>
+          </div>
+        </div>
+        <div class="monitor-side">
+          <div class="cell-label"><span>DAILIES REEL // 样片序列</span><code>${playable.length} CLIPS</code></div>
+          <div style="display:grid;gap:6px;" id="seqRail">${playable.map((s, i) => `
+            <div class="rail-item" data-seq-idx="${i}">
+              ${s.ref_previews?.[0]?.src ? `<img class="rail-thumb" src="${esc(s.ref_previews[0].src)}" alt="">` : `<div class="rail-thumb"></div>`}
+              <div class="rail-info">
+                <div class="rail-id">${esc(s.id)} · ${esc(s.duration || "")}S</div>
+                <div class="rail-sub">${esc(s.scene || "")}</div>
+              </div>
+              <span class="mono" style="font-size:10px;color:var(--muted);" data-rail-st="${esc(s.id)}"></span>
+            </div>`).join("")}
+          </div>
+        </div>
+      </div>` : "";
+
+    const cardsHtml = `<div class="module-grid cols-2">${shots.map((s, idx) => {
+      const st = getItem(s.id);
+      const ed = getEdit(s.id);
+      const vsrc = s.hd_src || s.clip_src;
+      return `<article class="shot-card corners reveal" style="animation-delay:${Math.min(idx * 35, 360)}ms" data-card="${esc(s.id)}" data-decision="${esc(st.decision)}">
+        <div class="card-head">
+          <div class="card-id-wrap">
+            <span class="card-code">${esc(s.id)}</span>
+            <span class="card-title">${esc(s.scene || "")}</span>
+          </div>
+          <span class="card-tc">${esc(s.timecode || "")} · ${esc(s.duration || "")}S · ${esc(String(s.mode || "R2V").toUpperCase())}</span>
+        </div>
+        <div class="card-body">
+          <div class="media-wrap">${vsrc ? `<video src="${esc(vsrc)}" controls preload="metadata" playsinline></video>` : `<span class="mono" style="color:var(--muted);">PENDING VIDEO</span>`}</div>
+          <div style="font-size:12.5px;color:var(--text-2);">${esc(s.action || "")}</div>
+          ${s.ref_previews?.length ? `<div class="ref-strip">
+            <span class="mono" style="font-size:10px;color:var(--muted);">母图对照:</span>
+            ${s.ref_previews.map((rp) => `<span class="ref-thumb" data-zoom-src="${esc(rp.src)}" data-zoom-cap="${esc(s.id)} 参考母图 · ${esc(rp.id)}"><img src="${esc(rp.src)}" alt="">${esc(rp.id)}</span>`).join("")}
+          </div>` : ""}
+          <div class="field-row">
+            <div class="field"><label>入点 TRIM_START (S)</label><input class="mono" data-edit="${esc(s.id)}" data-field="trim_start" value="${esc(ed.trim_start ?? s.trim_start ?? 0.05)}"></div>
+            <div class="field"><label>出点 TRIM_END (S)</label><input class="mono" data-edit="${esc(s.id)}" data-field="trim_end" value="${esc(ed.trim_end ?? s.trim_end ?? s.duration ?? "")}"></div>
+            <div class="field"><label>后置溶叠 XFADE (S)</label><input class="mono" data-edit="${esc(s.id)}" data-field="xfade_after" value="${esc(ed.xfade_after ?? s.xfade_after ?? 0.25)}"></div>
+          </div>
+          <input class="note-box" data-note="${esc(s.id)}" placeholder="填写重抽 / 裁切 / 拟音调整意见..." value="${esc(st.note)}">
+          ${makeDock(s.id)}
+        </div>
+      </article>`;
+    }).join("")}</div>`;
+
+    ws.innerHTML = deckHtml + cardsHtml;
+
+    window.updateFilmstripColors = () => {
+      document.querySelectorAll(".fs-cell").forEach((el) => {
+        el.dataset.st = getItem(el.dataset.fsId).decision || "";
+      });
+    };
+    window.updateFilmstripColors();
+
+    if (playable.length) {
+      const player = document.getElementById("seqPlayer");
+      let activeSeq = 0;
+      const loadSeq = (i, autoplay) => {
+        activeSeq = (i + playable.length) % playable.length;
+        const s = playable[activeSeq];
+        player.src = s.hd_src || s.clip_src;
+        document.getElementById("seqCode").textContent = s.id;
+        document.getElementById("seqTitle").textContent = `· ${s.scene || ""}`;
+        document.getElementById("seqBeat").textContent = s.action || "";
+        document.getElementById("seqDock").innerHTML = makeDock(s.id);
+        document.querySelectorAll(".fs-cell").forEach((el, k) => el.classList.toggle("active", k === activeSeq));
+        document.querySelectorAll(".rail-item").forEach((el, k) => el.classList.toggle("active", k === activeSeq));
+        if (autoplay) player.play().catch(() => {});
+      };
+      loadSeq(0, false);
+      player.addEventListener("timeupdate", () => {
+        document.getElementById("seqTC").textContent = fmtTC(player.currentTime);
+      });
+      player.addEventListener("ended", () => {
+        if (activeSeq + 1 < playable.length) loadSeq(activeSeq + 1, true);
+      });
+      document.getElementById("seqPlayAll").addEventListener("click", () => loadSeq(0, true));
+      document.getElementById("seqGuideBtn").addEventListener("click", () => document.getElementById("seqGuide").classList.toggle("on"));
+      document.querySelectorAll(".fs-cell").forEach((el) => el.addEventListener("click", () => loadSeq(Number(el.dataset.fsIdx), true)));
+      document.querySelectorAll(".rail-item").forEach((el) => el.addEventListener("click", () => loadSeq(Number(el.dataset.seqIdx), true)));
+      document.addEventListener("keydown", (e) => {
+        if (e.target.matches("input,textarea")) return;
+        if (e.key === " ") { e.preventDefault(); player.paused ? player.play().catch(() => {}) : player.pause(); }
+        else if (e.key === "ArrowRight") loadSeq(activeSeq + 1, true);
+        else if (e.key === "ArrowLeft") loadSeq(activeSeq - 1, true);
+        else if (e.key.toLowerCase() === "g") document.getElementById("seqGuide").classList.toggle("on");
+        else if (["1", "2", "3", "4"].includes(e.key)) {
+          const dec = meta.decisions[Number(e.key) - 1];
+          if (dec) { applyDecision(playable[activeSeq].id, dec[0]); loadSeq(activeSeq, false); }
+        }
+      });
+    }
+  }
+
+  // =========================================================================
+  // STAGE 04 & 05: ROUGH CUT / MASTER DI CONSOLE & FINAL DELIVERY
+  // =========================================================================
+  else {
+    const bundle = stage === "delivery" ? (project.delivery || project.cut || {}) : (project.cut || {});
+    const stems = (project.cut && project.cut.stems) || [];
+    trackedIds = [];
+    if (bundle.video_src) trackedIds.push("MASTER_VIDEO");
+    if (stems.length && stage === "cut") trackedIds.push("AUDIO_STEMS");
+    if (bundle.cover_src) trackedIds.push("COVER_3X4");
+    if (bundle.qa_sheet_src) trackedIds.push("QA_SHEET");
+    document.getElementById("kbdHint").innerHTML = `<span class="kbd">G</span> 切换 2.39:1 监看辅助线 · 点击分轨自动互斥单听`;
+
+    const masterHero = bundle.video_src ? `
+      <div class="monitor-shell reveal">
+        <div class="monitor-stage">
+          <div class="monitor-head">
+            <div class="card-id-wrap">
+              <span class="card-code">MASTER // 1080P24</span>
+              <span class="card-title" style="color:#edf1f5;">${esc(project.title || "")} · 完整成片监看</span>
+            </div>
+            <div class="ctrl-row">
+              <span class="mono" style="font-size:12px;color:var(--cyan);" id="masterTC">00:00:00:00</span>
+              <button class="btn btn-ghost" id="masterGuideBtn" type="button">光学网格 / 2.39:1</button>
+            </div>
+          </div>
+          <div class="viewport-frame">
+            <video id="masterVideo" src="${esc(bundle.video_src)}" controls playsinline></video>
+            <div class="optical-guide" id="masterGuide"><div class="g-thirds"></div><div class="g-scope"></div><div class="g-cross"></div></div>
+          </div>
+          ${bundle.specs ? `<div class="chip-row">${Object.entries(bundle.specs).map(([k, v]) => `<span class="chip">${esc(k)}: ${esc(v)}</span>`).join("")}</div>` : ""}
+          <input class="note-box" data-note="MASTER_VIDEO" placeholder="填写成片节奏、转场、字幕或调色修改意见..." value="${esc(getItem("MASTER_VIDEO").note)}">
+          <div data-card="MASTER_VIDEO" data-decision="${esc(getItem("MASTER_VIDEO").decision)}">${makeDock("MASTER_VIDEO")}</div>
+        </div>
+        <div class="monitor-side">
+          <div class="cell-label"><span>${stage === "cut" ? "AUDIO STEMS // 互斥单轨试听" : "DELIVERY LEDGER // 归档清单"}</span><code>48KHZ WAV</code></div>
+          ${stems.length ? `<div class="stem-rack">${stems.map((s) => `
+            <div class="stem-card" data-stem-card="${esc(s.id)}">
+              <div class="stem-top">
+                <strong style="font-size:12.5px;">${esc(s.label || s.id)}</strong>
+                <span class="eq-bars"><i></i><i></i><i></i><i></i></span>
+              </div>
+              <audio src="${esc(s.src)}" controls preload="metadata" data-stem-audio="${esc(s.id)}"></audio>
+            </div>`).join("")}
+          </div>` : ""}
+          ${stage === "cut" && stems.length ? `
+            <div style="margin-top:8px;" data-card="AUDIO_STEMS" data-decision="${esc(getItem("AUDIO_STEMS").decision)}">
+              <input class="note-box" style="margin-bottom:8px;" data-note="AUDIO_STEMS" placeholder="配乐音量、闪避或环境拟音调整意见..." value="${esc(getItem("AUDIO_STEMS").note)}">
+              ${makeDock("AUDIO_STEMS")}
+            </div>` : ""}
+          ${stage === "delivery" && bundle.ledger ? `<div class="lut-row" style="margin-top:10px;">${Object.entries(bundle.ledger).map(([k, v]) => `
+            <div class="lut-bar"><span>${esc(k)}</span><span class="mono" style="color:var(--cyan);">${esc(v)}</span></div>`).join("")}</div>` : ""}
+        </div>
+      </div>` : "";
+
+    const packCards = [];
+    if (bundle.cover_src) {
+      packCards.push(`<article class="shot-card corners reveal" data-card="COVER_3X4" data-decision="${esc(getItem("COVER_3X4").decision)}">
+        <div class="card-head"><div class="card-id-wrap"><span class="card-code">COVER // 3:4</span><span class="card-title">竖版海报封面</span></div><span class="card-tc">1080×1440</span></div>
+        <div class="card-body">
+          <div class="media-wrap portrait"><img src="${esc(bundle.cover_src)}" alt="3:4 Cover" data-zoom="3:4 海报封面"></div>
+          <input class="note-box" data-note="COVER_3X4" placeholder="封面截帧、字体颜色或排版意见..." value="${esc(getItem("COVER_3X4").note)}">
+          ${makeDock("COVER_3X4")}
+        </div>
+      </article>`);
+    }
+    if (bundle.qa_sheet_src) {
+      packCards.push(`<article class="shot-card corners reveal" data-card="QA_SHEET" data-decision="${esc(getItem("QA_SHEET").decision)}">
+        <div class="card-head"><div class="card-id-wrap"><span class="card-code">QA SHEET // 4×4</span><span class="card-title">全片抽帧联系表</span></div><span class="card-tc">CLICK TO ZOOM</span></div>
+        <div class="card-body">
+          <div class="media-wrap"><img src="${esc(bundle.qa_sheet_src)}" alt="QA Sheet" data-zoom="全片 16 格 QA 联系表"></div>
+          <input class="note-box" data-note="QA_SHEET" placeholder="连贯性、色温统一或尾卡核验意见..." value="${esc(getItem("QA_SHEET").note)}">
+          ${makeDock("QA_SHEET")}
+        </div>
+      </article>`);
+    }
+    ws.innerHTML = masterHero + (packCards.length ? `<div class="module-grid cols-2">${packCards.join("")}</div>` : "");
+
+    const mv = document.getElementById("masterVideo");
+    if (mv) {
+      mv.addEventListener("timeupdate", () => {
+        document.getElementById("masterTC").textContent = fmtTC(mv.currentTime);
+      });
+      document.getElementById("masterGuideBtn").addEventListener("click", () => {
+        document.getElementById("masterGuide").classList.toggle("on");
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.target.matches("input,textarea")) return;
+        if (e.key.toLowerCase() === "g") document.getElementById("masterGuide").classList.toggle("on");
+      });
+    }
+    // Solo-audition stems (playing one pauses other stems + master video)
+    const stemAudios = [...document.querySelectorAll("audio[data-stem-audio]")];
+    stemAudios.forEach((au) => {
+      au.addEventListener("play", () => {
+        if (mv && !mv.paused) mv.pause();
+        stemAudios.forEach((other) => { if (other !== au && !other.paused) other.pause(); });
+        document.querySelectorAll(".stem-card").forEach((c) => c.classList.toggle("playing", c.dataset.stemCard === au.dataset.stemAudio));
+      });
+      au.addEventListener("pause", () => {
+        const card = document.querySelector(`.stem-card[data-stem-card="${CSS.escape(au.dataset.stemAudio)}"]`);
+        if (card) card.classList.remove("playing");
+      });
+    });
+  }
+
+  // Shared Telemetry & State Sync
+  const refreshTelemetry = () => {
+    const done = trackedIds.filter((id) => state.items[id]?.decision).length;
+    document.getElementById("teleProgress").innerHTML = `REVIEWED: <b>${done}/${trackedIds.length}</b>`;
+    document.querySelectorAll("[data-rail-st]").forEach((el) => {
+      const dec = getItem(el.dataset.railSt).decision;
+      el.textContent = dec ? dec.toUpperCase() : "—";
+    });
+  };
+  const applyDecision = (id, val) => {
+    getItem(id).decision = val;
+    document.querySelectorAll(`[data-card="${CSS.escape(id)}"]`).forEach((c) => {
+      c.dataset.decision = val;
+      c.querySelectorAll(`.dec-btn[data-id="${CSS.escape(id)}"]`).forEach((b) => b.classList.toggle("active", b.dataset.val === val));
+    });
+    document.querySelectorAll(`.dec-btn[data-id="${CSS.escape(id)}"]`).forEach((b) => b.classList.toggle("active", b.dataset.val === val));
+    save();
+  };
+
+  // Lightbox
+  const openLightbox = (src, cap) => {
+    document.getElementById("lbImg").src = src;
+    document.getElementById("lbCap").textContent = cap || "";
+    document.getElementById("lightbox").classList.add("open");
+  };
+  const closeLightbox = () => document.getElementById("lightbox").classList.remove("open");
+  document.getElementById("lbClose").addEventListener("click", closeLightbox);
+  document.getElementById("lightbox").addEventListener("click", (e) => {
+    if (e.target.id === "lightbox") closeLightbox();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLightbox(); });
+
+  // Global Event Delegation
   document.addEventListener("click", (e) => {
     const dec = e.target.closest(".dec-btn");
-    if (dec) {
-      const { id, val } = dec.dataset;
-      getItemState(id).decision = val;
-      const card = document.querySelector(`[data-card="${CSS.escape(id)}"]`);
-      if (card) {
-        card.dataset.decision = val;
-        card.querySelectorAll(".dec-btn").forEach((b) => b.classList.toggle("active", b.dataset.val === val));
-      }
-      save();
-      return;
-    }
-    const zoomImg = e.target.closest("img[data-zoom]");
-    if (zoomImg) {
-      document.getElementById("lbImg").src = zoomImg.src;
-      document.getElementById("lbCap").textContent = zoomImg.dataset.zoom;
-      document.getElementById("lightbox").classList.add("open");
-    }
-  });
-
-  document.getElementById("lightbox").addEventListener("click", (e) => {
-    if (e.target.id === "lightbox" || e.target.id === "lbImg") {
-      document.getElementById("lightbox").classList.remove("open");
-    }
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") document.getElementById("lightbox").classList.remove("open");
+    if (dec) { applyDecision(dec.dataset.id, dec.dataset.val); return; }
+    const zImg = e.target.closest("img[data-zoom]");
+    if (zImg) { openLightbox(zImg.src, zImg.dataset.zoom); return; }
+    const refThumb = e.target.closest(".ref-thumb[data-zoom-src]");
+    if (refThumb) { openLightbox(refThumb.dataset.zoomSrc, refThumb.dataset.zoomCap); }
   });
 
   document.addEventListener("input", (e) => {
     if (e.target.dataset.note) {
-      getItemState(e.target.dataset.note).note = e.target.value;
+      getItem(e.target.dataset.note).note = e.target.value;
       save();
     } else if (e.target.dataset.edit) {
-      getEditState(e.target.dataset.edit)[e.target.dataset.field] = e.target.value;
-      if (!getItemState(e.target.dataset.edit).decision) {
-        const reviseVal = meta.decisions[1]?.[0] || meta.decisions[0][0];
-        getItemState(e.target.dataset.edit).decision = reviseVal;
-        const card = document.querySelector(`[data-card="${CSS.escape(e.target.dataset.edit)}"]`);
-        if (card) {
-          card.dataset.decision = reviseVal;
-          card.querySelectorAll(".dec-btn").forEach((b) => b.classList.toggle("active", b.dataset.val === reviseVal));
-        }
-      }
-      save();
+      const id = e.target.dataset.edit;
+      getEdit(id)[e.target.dataset.field] = e.target.value;
+      if (!getItem(id).decision) applyDecision(id, meta.decisions[1]?.[0] || meta.decisions[0][0]);
+      else save();
     }
   });
 
@@ -801,77 +1633,83 @@ pre.prompt-box {
 
   document.getElementById("approveAllBtn").addEventListener("click", () => {
     const okVal = meta.decisions[0][0];
-    trackedIds.forEach((id) => {
-      if (!getItemState(id).decision) {
-        getItemState(id).decision = okVal;
-        const card = document.querySelector(`[data-card="${CSS.escape(id)}"]`);
-        if (card) {
-          card.dataset.decision = okVal;
-          card.querySelectorAll(".dec-btn").forEach((b) => b.classList.toggle("active", b.dataset.val === okVal));
-        }
-      }
-    });
-    save();
+    trackedIds.forEach((id) => { if (!getItem(id).decision) applyDecision(id, okVal); });
   });
 
   document.getElementById("themeBtn").addEventListener("click", () => {
-    const root = document.documentElement;
-    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem("movie-maker-v2:theme", next);
   });
 
-  const labelFor = (val) => (meta.decisions.find((d) => d[0] === val)?.[1]) || "未标记";
+  // Clipboard & Structured Markdown Export
+  const showToast = (msg) => {
+    const t = document.getElementById("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    setTimeout(() => t.classList.remove("show"), 2600);
+  };
+  const copyText = async (text, msg) => {
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const ta = document.createElement("textarea");
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    showToast(msg);
+  };
 
-  document.getElementById("copyBtn").addEventListener("click", async () => {
-    const lines = [
-      `# Re: ${project.title || "Movie Maker"} · Stage ${meta.num} (${stage})`,
-      "",
-    ];
-    const approved = [];
-    const changes = [];
-    const okVal = meta.decisions[0][0];
-    trackedIds.forEach((id) => {
-      const st = getItemState(id);
-      const ed = state.edits[id] || {};
+  const buildStageMarkdown = (stKey, stState, stIds, stDecisions, stNum) => {
+    const okVal = stDecisions[0][0];
+    const labelFor = (val) => (stDecisions.find((d) => d[0] === val)?.[1]) || "未标记";
+    const lines = [`# Re: ${project.title || "Movie Maker"} · Stage ${stNum} (${stKey})`, ""];
+    const approved = [], changes = [];
+    stIds.forEach((id) => {
+      const st = stState.items[id] || { decision: "", note: "" };
+      const ed = stState.edits[id] || {};
       const hasEdits = Object.keys(ed).length > 0;
-      if ((st.decision === okVal || !st.decision) && !st.note && !hasEdits) {
-        approved.push(id);
-      } else {
+      if ((st.decision === okVal || !st.decision) && !st.note && !hasEdits) approved.push(id);
+      else {
         const parts = [`- **${id}** [${labelFor(st.decision)}]`];
-        if (st.note) parts.push(`说明：${st.note}`);
+        if (st.note) parts.push(`  - 说明：${st.note}`);
         Object.entries(ed).forEach(([k, v]) => parts.push(`  - \`${k}\`: ${v}`));
         changes.push(parts.join("\n"));
       }
     });
-    if (approved.length) {
-      lines.push(`## 已通过（${approved.length} 项）`);
-      lines.push(approved.join(", "));
-      lines.push("");
-    }
-    if (changes.length) {
-      lines.push(`## 需修改 / 处理（${changes.length} 项）`);
-      lines.push(...changes);
-      lines.push("");
-    }
-    if (state.globalNote.trim()) {
-      lines.push("## 整体意见");
-      lines.push(state.globalNote.trim());
-      lines.push("");
-    }
-    const text = lines.join("\n");
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
-    }
-    const toast = document.getElementById("toast");
-    toast.classList.add("show");
-    setTimeout(() => toast.classList.remove("show"), 2600);
+    if (approved.length) { lines.push(`## 已通过（${approved.length} 项）`, approved.join(", "), ""); }
+    if (changes.length) { lines.push(`## 需修改 / 处理（${changes.length} 项）`, ...changes, ""); }
+    if (stState.globalNote?.trim()) { lines.push("## 整体意见", stState.globalNote.trim(), ""); }
+    return lines.join("\n");
+  };
+
+  document.getElementById("copyBtn").addEventListener("click", () => {
+    const md = buildStageMarkdown(stage, state, trackedIds, meta.decisions, meta.num);
+    copyText(md, "已复制本关结构化 Markdown 审阅反馈，可直接贴回对话");
   });
+
+  document.getElementById("copyAllBtn").addEventListener("click", () => {
+    const blocks = [`# 全流程跨关审阅汇总 · ${project.title || "Movie Maker"}`, ""];
+    stages.forEach((st) => {
+      const sData = st.key === stage ? state : loadState(st.key);
+      const ids = Object.keys(sData.items);
+      if (!ids.length && !sData.globalNote) return;
+      blocks.push(`## Stage ${st.num} · ${st.label} (${st.key})`);
+      ids.forEach((id) => {
+        const it = sData.items[id];
+        const ed = sData.edits[id] || {};
+        if (it.decision || it.note || Object.keys(ed).length) {
+          blocks.push(`- **${id}** [${it.decision || "note"}]${it.note ? " — " + it.note : ""}`);
+          Object.entries(ed).forEach(([k, v]) => blocks.push(`  - \`${k}\`: ${v}`));
+        }
+      });
+      if (sData.globalNote?.trim()) blocks.push(`> 整片意见：${sData.globalNote.trim()}`);
+      blocks.push("");
+    });
+    copyText(blocks.join("\n"), "已复制全流程跨关审阅汇总");
+  });
+
+  refreshTelemetry();
+  renderConduit();
 })();
 </script>
 </body>
@@ -879,26 +1717,58 @@ pre.prompt-box {
 """
 
 
-def render_review_html(project_path: Path, stage: str, output_path: Path, inline_images: bool = False) -> Path:
+def detect_available_stages(out_dir: Path, force_stages: list[str] | None = None) -> list[str]:
+    found = set(force_stages or [])
+    if out_dir.exists():
+        for st, fname in STAGE_FILES.items():
+            if (out_dir / fname).exists():
+                found.add(st)
+    return [st for st in STAGES if st in found]
+
+
+def render_review_html(
+    project_path: Path,
+    stage: str,
+    output_path: Path,
+    inline_images: bool = False,
+    available_stages: list[str] | None = None,
+) -> Path:
     project = json.loads(project_path.read_text(encoding="utf-8"))
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = prepare_payload(project, stage, project_path.parent, output_path.parent, inline_images)
+    avail = detect_available_stages(output_path.parent, [*(available_stages or []), stage])
+    payload = prepare_payload(project, stage, project_path.parent, output_path.parent, inline_images, avail)
     safe_json = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
-    title = f"{project.get('title', 'Movie Maker')} · Stage {STAGE_META[stage]['num']} {STAGE_META[stage]['title']}"
+    title = f"{project.get('title', 'Movie Maker')} · STAGE {STAGE_META[stage]['num']} {STAGE_META[stage]['title']}"
     doc = HTML_TEMPLATE.replace("__PAGE_TITLE__", html.escape(title)).replace("__JSON_DATA__", safe_json)
     output_path.write_text(doc, encoding="utf-8")
     return output_path
 
 
+def render_all_stages(project_path: Path, out_dir: Path, inline_images: bool = False) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    all_list = list(STAGES)
+    outputs = []
+    for st in STAGES:
+        outputs.append(render_review_html(project_path, st, out_dir / STAGE_FILES[st], inline_images, all_list))
+    return outputs
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build an interactive HTML review workbench for a Movie Maker stage")
-    ap.add_argument("stage", choices=STAGES)
+    ap = argparse.ArgumentParser(description="Build Next-Gen WE3-GRID Cinema Screening Room HTML review workbenches")
+    ap.add_argument("stage", choices=[*STAGES, "all"])
     ap.add_argument("project", type=Path, help="Path to project.json")
-    ap.add_argument("-o", "--output", type=Path, required=True, help="Output HTML file path")
+    ap.add_argument("-o", "--output", type=Path, required=True, help="Output HTML file (or directory for 'all')")
     ap.add_argument("--inline-images", action="store_true", help="Embed local images as base64 data URIs")
     args = ap.parse_args()
-    out = render_review_html(args.project.resolve(), args.stage, args.output.resolve(), args.inline_images)
-    print(f"Built Stage '{args.stage}' review workbench -> {out}")
+
+    proj = args.project.resolve()
+    if args.stage == "all":
+        outs = render_all_stages(proj, args.output.resolve(), args.inline_images)
+        for o in outs:
+            print(f"Built -> {o}")
+    else:
+        out = render_review_html(proj, args.stage, args.output.resolve(), args.inline_images)
+        print(f"Built Stage '{args.stage}' review workbench -> {out}")
     return 0
 
 
