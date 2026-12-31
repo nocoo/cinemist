@@ -22,7 +22,7 @@ const MIME_TYPES: Record<string, string> = {
 };
 
 export type PhaseKey =
-  "script" | "lookdev" | "dailies" | "mixing" | "mastering";
+  "script" | "lookdev" | "casting" | "dailies" | "mixing" | "mastering";
 
 export interface IssueMetaRaw {
   number?: string;
@@ -47,8 +47,10 @@ export interface RawProject {
   continuity?: string;
   sound_design?: string;
   poster?: string;
+  modules?: Record<string, boolean>;
   models?: Record<string, string>;
   palette?: Array<{ name: string; hex: string }>;
+  cast?: Array<Record<string, unknown>>;
   assets?: Array<Record<string, unknown>>;
   shots?: Array<Record<string, unknown>>;
   cut?: Record<string, unknown>;
@@ -80,6 +82,8 @@ export interface CatalogIssueSummary {
     clipsReady: number;
     assets: number;
     assetsReady: number;
+    cast: number;
+    voicesReady: number;
     stemsReady: number;
   };
   availability: Record<PhaseKey, boolean>;
@@ -200,6 +204,20 @@ export function loadIssuePayload(issueDir: string): {
     }
   }
 
+  const cast = Array.isArray(data.cast)
+    ? (data.cast as Array<Record<string, unknown>>)
+    : [];
+  let voicesReady = 0;
+  for (const member of cast) {
+    const audioRes = toIsolatedMediaUrl(issueId, member.sample_audio, issueDir);
+    member.sample_audio_src = audioRes.url;
+    member.audio_exists = audioRes.exists;
+    if (audioRes.exists) voicesReady += 1;
+    const avId =
+      typeof member.avatar_asset === "string" ? member.avatar_asset : "";
+    member.avatar_src = avId ? (assetUrlMap.get(avId) ?? "") : "";
+  }
+
   const shots = Array.isArray(data.shots)
     ? (data.shots as Array<Record<string, unknown>>)
     : [];
@@ -281,6 +299,7 @@ export function loadIssuePayload(issueDir: string): {
   const availability: Record<PhaseKey, boolean> = {
     script: shots.length > 0 || Boolean(data.logline || data.intent),
     lookdev: assets.length > 0 || assetsReady > 0,
+    casting: cast.length > 0 || voicesReady > 0,
     dailies: clipsReady > 0 || shots.some((s) => Boolean(s.clip || s.hd_clip)),
     mixing:
       cutVideo.exists || stemsReady > 0 || cutCover.exists || cutQa.exists,
@@ -322,6 +341,8 @@ export function loadIssuePayload(issueDir: string): {
       clipsReady,
       assets: assets.length,
       assetsReady,
+      cast: cast.length,
+      voicesReady,
       stemsReady,
     },
     availability,
@@ -585,6 +606,7 @@ export function filmProjectPlugin(fallbackDir: string): Plugin {
         for (const sub of [
           "keyframes",
           "assets",
+          "voices",
           "clips",
           "audio",
           "output",

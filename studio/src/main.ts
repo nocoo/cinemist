@@ -9,6 +9,7 @@ import {
   PHASE_MAP,
   type PhaseKey,
 } from "./model/phases";
+import { renderCastingInspectorInner } from "./view/castingView";
 import { renderDailiesSlateInner } from "./view/dailiesView";
 import { esc, fmtTimecode, ICONS, renderOpticalGuide } from "./view/html";
 import { renderLobbyContent } from "./view/lobbyView";
@@ -99,6 +100,66 @@ function seekVideo(
 function bindStageMediaEvents(): void {
   if (vm.route !== "film") return;
 
+  if (vm.activePhase === "casting" && vm.castingLayout === "console") {
+    const cast = vm.envelope?.project.cast ?? [];
+    const active = cast[vm.selectedCastingIdx];
+    if (!active) return;
+
+    const code = document.getElementById("castingHeroCode");
+    const ch = document.getElementById("castingHeroChar");
+    const meta = document.getElementById("castingHeroMeta");
+    const center = document.getElementById("castingCenter");
+    const inspector = document.getElementById("castingInspector");
+
+    if (code) code.textContent = active.id;
+    if (ch) ch.textContent = active.character;
+    if (meta) {
+      meta.textContent = `${active.voice || ""} · ${active.model || "Gemini 3.8 Flash TTS"}`;
+    }
+    if (center) {
+      const soundDesign = vm.envelope?.project.sound_design;
+      center.innerHTML = `${
+        active.avatar_src
+          ? `<div class="casting-portrait-frame">
+              <img src="${esc(active.avatar_src)}" alt="${esc(active.character)}" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
+            </div>`
+          : ""
+      }
+      <div class="casting-audition-deck">
+        <div class="cell-head"><span>AUDITION LINE // 试音样条台词</span><code class="mono">${active.polyphone_checked ? "POLYPHONE CLEAR" : "CHECK POLYPHONES"}</code></div>
+        <blockquote class="audition-quote hero">「${esc(active.sample_text || "暂无试音样条文本")}」</blockquote>
+        <div class="stem-card hero-stem" data-stem-card="${esc(active.id)}">
+          <div class="stem-top">
+            <span class="stem-label">${esc(active.role || active.character)} · ${esc(active.voice || "VOICE")}</span>
+            <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          </div>
+          ${
+            active.sample_audio_src
+              ? `<audio id="castingAudio" src="${esc(active.sample_audio_src)}" controls preload="metadata" data-stem-audio="${esc(active.id)}"></audio>`
+              : `<div class="mono muted" style="padding:8px 0;">PENDING AUDITION WAV // 待生成试音样条</div>`
+          }
+        </div>
+        ${soundDesign ? `<div class="slate-sub"><b>全片声音架构：</b>${esc(soundDesign)}</div>` : ""}
+      </div>`;
+      bindStageMediaEvents();
+    }
+    if (inspector) {
+      inspector.innerHTML = renderCastingInspectorInner(vm, active);
+    }
+    for (const item of document.querySelectorAll<HTMLElement>(
+      "#castingRail .rail-item",
+    )) {
+      const idx = Number(item.dataset.idx);
+      const isAct = idx === vm.selectedCastingIdx;
+      item.classList.toggle("active", isAct);
+      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    const counter = document.querySelector(".pane-rail .pane-head code");
+    if (counter)
+      counter.textContent = `${vm.selectedCastingIdx + 1}/${cast.length}`;
+    return;
+  }
+
   if (vm.activePhase === "dailies" && vm.dailiesLayout === "console") {
     const player = document.getElementById(
       "dailiesPlayer",
@@ -120,7 +181,11 @@ function bindStageMediaEvents(): void {
     }
   }
 
-  if (vm.activePhase === "mixing" || vm.activePhase === "mastering") {
+  if (
+    vm.activePhase === "casting" ||
+    vm.activePhase === "mixing" ||
+    vm.activePhase === "mastering"
+  ) {
     const mv = document.getElementById(
       "masterVideo",
     ) as HTMLVideoElement | null;
@@ -359,6 +424,66 @@ function patchSelection(): void {
     const counter = document.querySelector(".pane-rail .pane-head code");
     if (counter)
       counter.textContent = `${vm.selectedLookdevIdx + 1}/${assets.length}`;
+    return;
+  }
+
+  if (vm.activePhase === "casting" && vm.castingLayout === "console") {
+    const cast = vm.envelope?.project.cast ?? [];
+    const active = cast[vm.selectedCastingIdx];
+    if (!active) return;
+
+    const code = document.getElementById("castingHeroCode");
+    const ch = document.getElementById("castingHeroChar");
+    const meta = document.getElementById("castingHeroMeta");
+    const center = document.getElementById("castingCenter");
+    const inspector = document.getElementById("castingInspector");
+
+    if (code) code.textContent = active.id;
+    if (ch) ch.textContent = active.character;
+    if (meta) {
+      meta.textContent = `${active.voice || ""} · ${active.model || "Gemini 3.8 Flash TTS"}`;
+    }
+    if (center) {
+      const soundDesign = vm.envelope?.project.sound_design;
+      center.innerHTML = `${
+        active.avatar_src
+          ? `<div class="casting-portrait-frame">
+              <img src="${esc(active.avatar_src)}" alt="${esc(active.character)}" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
+            </div>`
+          : ""
+      }
+      <div class="casting-audition-deck">
+        <div class="cell-head"><span>AUDITION LINE // 试音样条台词</span><code class="mono">${active.polyphone_checked ? "POLYPHONE CLEAR" : "CHECK POLYPHONES"}</code></div>
+        <blockquote class="audition-quote hero">「${esc(active.sample_text || "暂无试音样条文本")}」</blockquote>
+        <div class="stem-card hero-stem" data-stem-card="${esc(active.id)}">
+          <div class="stem-top">
+            <span class="stem-label">${esc(active.role || active.character)} · ${esc(active.voice || "VOICE")}</span>
+            <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          </div>
+          ${
+            active.sample_audio_src
+              ? `<audio id="castingAudio" src="${esc(active.sample_audio_src)}" controls preload="metadata" data-stem-audio="${esc(active.id)}"></audio>`
+              : `<div class="mono muted" style="padding:8px 0;">PENDING AUDITION WAV // 待生成试音样条</div>`
+          }
+        </div>
+        ${soundDesign ? `<div class="slate-sub"><b>全片声音架构：</b>${esc(soundDesign)}</div>` : ""}
+      </div>`;
+      bindStageMediaEvents();
+    }
+    if (inspector) {
+      inspector.innerHTML = renderCastingInspectorInner(vm, active);
+    }
+    for (const item of document.querySelectorAll<HTMLElement>(
+      "#castingRail .rail-item",
+    )) {
+      const idx = Number(item.dataset.idx);
+      const isAct = idx === vm.selectedCastingIdx;
+      item.classList.toggle("active", isAct);
+      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    const counter = document.querySelector(".pane-rail .pane-head code");
+    if (counter)
+      counter.textContent = `${vm.selectedCastingIdx + 1}/${cast.length}`;
     return;
   }
 
@@ -611,8 +736,19 @@ root.addEventListener("click", (ev) => {
     case "lookdev-layout":
       vm.setLookdevLayout(target.dataset.val === "wall" ? "wall" : "console");
       break;
+    case "casting-layout":
+      vm.setCastingLayout(target.dataset.val === "wall" ? "wall" : "console");
+      break;
     case "dailies-layout":
       vm.setDailiesLayout(target.dataset.val === "wall" ? "wall" : "console");
+      break;
+    case "select-casting":
+      vm.selectCasting(Number(target.dataset.idx));
+      break;
+    case "step-casting":
+      vm.selectCasting(
+        vm.selectedCastingIdx + (Number(target.dataset.delta) || 1),
+      );
       break;
     case "select-script":
       vm.selectScript(Number(target.dataset.idx));
@@ -787,6 +923,12 @@ window.addEventListener("keydown", (ev) => {
           img.click();
           return;
         }
+        const aud = card.querySelector<HTMLAudioElement>("audio");
+        if (aud) {
+          if (aud.paused) void aud.play().catch(() => {});
+          else aud.pause();
+          return;
+        }
         const vid = card.querySelector<HTMLVideoElement>("video");
         if (vid) {
           if (vid.paused) void vid.play().catch(() => {});
@@ -880,7 +1022,97 @@ window.addEventListener("keydown", (ev) => {
     return;
   }
 
-  // 6. Phase 03 Dailies Console: Up/Down = vertical reel queue, Left/Right = horizontal video seek
+  // 5B. Phase 03 Voice Casting Console: Up/Down = vertical voice roster, Left/Right = horizontal phase switch, Space = play/pause audition
+  if (vm.activePhase === "casting" && vm.castingLayout === "console") {
+    const cast = vm.envelope?.project.cast ?? [];
+    const au = document.getElementById(
+      "castingAudio",
+    ) as HTMLAudioElement | null;
+    if (ev.key === " " && au) {
+      ev.preventDefault();
+      if (au.paused) void au.play().catch(() => {});
+      else au.pause();
+    } else if (ev.key === "ArrowDown") {
+      ev.preventDefault();
+      vm.selectCasting(vm.selectedCastingIdx + 1);
+    } else if (ev.key === "ArrowUp") {
+      ev.preventDefault();
+      vm.selectCasting(vm.selectedCastingIdx - 1);
+    } else if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      vm.stepPhase(1);
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      vm.stepPhase(-1);
+    } else if (["1", "2", "3", "4"].includes(ev.key)) {
+      const opt = PHASE_MAP.casting.decisions[Number(ev.key) - 1];
+      const cur = cast[vm.selectedCastingIdx];
+      if (opt && cur) vm.setDecision(cur.id, opt.value, "casting");
+    }
+    return;
+  }
+
+  // 6. Phase 04 Dailies Console: Up/Down = vertical reel queue, Left/Right = horizontal video seek
+  if (vm.activePhase === "casting" && vm.castingLayout === "console") {
+    const cast = vm.envelope?.project.cast ?? [];
+    const active = cast[vm.selectedCastingIdx];
+    if (!active) return;
+
+    const code = document.getElementById("castingHeroCode");
+    const ch = document.getElementById("castingHeroChar");
+    const meta = document.getElementById("castingHeroMeta");
+    const center = document.getElementById("castingCenter");
+    const inspector = document.getElementById("castingInspector");
+
+    if (code) code.textContent = active.id;
+    if (ch) ch.textContent = active.character;
+    if (meta) {
+      meta.textContent = `${active.voice || ""} · ${active.model || "Gemini 3.8 Flash TTS"}`;
+    }
+    if (center) {
+      const soundDesign = vm.envelope?.project.sound_design;
+      center.innerHTML = `${
+        active.avatar_src
+          ? `<div class="casting-portrait-frame">
+              <img src="${esc(active.avatar_src)}" alt="${esc(active.character)}" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
+            </div>`
+          : ""
+      }
+      <div class="casting-audition-deck">
+        <div class="cell-head"><span>AUDITION LINE // 试音样条台词</span><code class="mono">${active.polyphone_checked ? "POLYPHONE CLEAR" : "CHECK POLYPHONES"}</code></div>
+        <blockquote class="audition-quote hero">「${esc(active.sample_text || "暂无试音样条文本")}」</blockquote>
+        <div class="stem-card hero-stem" data-stem-card="${esc(active.id)}">
+          <div class="stem-top">
+            <span class="stem-label">${esc(active.role || active.character)} · ${esc(active.voice || "VOICE")}</span>
+            <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          </div>
+          ${
+            active.sample_audio_src
+              ? `<audio id="castingAudio" src="${esc(active.sample_audio_src)}" controls preload="metadata" data-stem-audio="${esc(active.id)}"></audio>`
+              : `<div class="mono muted" style="padding:8px 0;">PENDING AUDITION WAV // 待生成试音样条</div>`
+          }
+        </div>
+        ${soundDesign ? `<div class="slate-sub"><b>全片声音架构：</b>${esc(soundDesign)}</div>` : ""}
+      </div>`;
+      bindStageMediaEvents();
+    }
+    if (inspector) {
+      inspector.innerHTML = renderCastingInspectorInner(vm, active);
+    }
+    for (const item of document.querySelectorAll<HTMLElement>(
+      "#castingRail .rail-item",
+    )) {
+      const idx = Number(item.dataset.idx);
+      const isAct = idx === vm.selectedCastingIdx;
+      item.classList.toggle("active", isAct);
+      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    const counter = document.querySelector(".pane-rail .pane-head code");
+    if (counter)
+      counter.textContent = `${vm.selectedCastingIdx + 1}/${cast.length}`;
+    return;
+  }
+
   if (vm.activePhase === "dailies" && vm.dailiesLayout === "console") {
     const player = document.getElementById(
       "dailiesPlayer",
@@ -911,7 +1143,11 @@ window.addEventListener("keydown", (ev) => {
   }
 
   // 7. Phase 04 & 05 Master Screening: Space = play/pause, Left/Right = horizontal video seek
-  if (vm.activePhase === "mixing" || vm.activePhase === "mastering") {
+  if (
+    vm.activePhase === "casting" ||
+    vm.activePhase === "mixing" ||
+    vm.activePhase === "mastering"
+  ) {
     const mv = document.getElementById(
       "masterVideo",
     ) as HTMLVideoElement | null;

@@ -12,7 +12,8 @@
 │   ├── project.json                # 本期唯一数据源（Schema v1.0）
 │   ├── keyframes/                  # 01B 逐镜分镜关键帧（文字分镜确认后生成 16:9 画面）
 │   ├── assets/                     # 02 视觉定调母图与关键帧锚点
-│   ├── clips/                      # 03 每日样片视频
+│   ├── voices/                     # 03 角色音色试音样条 WAV（无对白期数留空）
+│   ├── clips/                      # 04 每日样片视频
 │   ├── audio/                      # 原始配乐 / TTS 音频
 │   ├── output/                     # 04/05 成品（master.mp4、poster_3x4_master.png、cover_3x4.jpg、qa_contact_sheet.jpg、stems/）
 │   └── production/                 # film.json、构建脚本与中间清单
@@ -54,16 +55,41 @@
   "continuity": "全局影像质感、35mm 胶片颗粒、光影反差与构图约束",
   "sound_design": "配乐乐器走向与关键环境拟音设计",
   "poster": "output/cover_3x4.jpg",
+  "modules": {
+    "storyboard_keyframes": true,
+    "lookdev": true,
+    "voice_casting": true,
+    "music_score": true,
+    "theatrical_poster": true,
+    "stems": true
+  },
   "models": {
     "image": "Nano Banana 3",
     "poster": "GPT Image",
     "video": "Gemini Omni 1.2 Flash",
+    "speech": "Gemini 3.8 Flash TTS",
     "music": "Lyria 4"
   },
   "palette": [
     { "name": "冷青夜色", "hex": "#1A2634" },
     { "name": "暖黄烛光", "hex": "#E8A856" },
     { "name": "翡翠绿焦点", "hex": "#2E8B57" }
+  ],
+  "cast": [
+    {
+      "id": "VOICE_NARRATOR",
+      "character": "旁白 / 讲述者",
+      "role": "全片沉稳文学旁白",
+      "delivery_mode": "tts",
+      "model": "Gemini 3.8 Flash TTS",
+      "voice": "Sulafat",
+      "style": "Warm restrained baritone narrator, measured poetic cadence.",
+      "voice_lock": "Calm mature Chinese male narrator, warm close-mic timbre.",
+      "avatar_asset": "CHAR_01_SCHOLAR",
+      "sample_text": "深山古刹，夜雨微寒，唯有一盏孤灯未灭。",
+      "sample_audio": "voices/VOICE_NARRATOR_audition.wav",
+      "polyphone_checked": true
+    }
   ],
   "assets": [
     {
@@ -138,9 +164,10 @@
 |---|---|---|
 | `preprod` | 01 剧作筹备中 | 仅校验 JSON 结构与 `shots` 完备性 |
 | `lookdev` | 02 视觉定调中 | 额外强制全部 `assets[].file` 存在且可解码 |
-| `dailies` | 03 每日样片拍摄中 | 额外强制全部 `shots[].clip` 存在且含有效视频轨 |
-| `mixing` | 04 精剪与混录中 | 额外强制 `poster`（3:4 竖版）、`cut.video`、`cut.qa_sheet`、`cut.stems` 存在且可解码 |
-| `mastered` | 05 母版已成片交付 | 全链路资产 + 3:4 院线海报 + 24fps 成片 + 48kHz 分轨全部校验通过 |
+| `casting` | 03 角色音色定角中 | 额外强制全部 `cast[].sample_audio` 存在且含有效音频轨 |
+| `dailies` | 04 每日样片拍摄中 | 额外强制全部 `shots[].clip` 存在且含有效视频轨 |
+| `mixing` | 05 精剪与混录中 | 额外强制 `poster`（3:4 竖版）、`cut.video`、`cut.qa_sheet`、`cut.stems` 存在且可解码 |
+| `mastered` | 06 母版已成片交付 | 全链路资产 + 3:4 院线海报 + 24fps 成片 + 48kHz 分轨全部校验通过 |
 
 ---
 
@@ -171,14 +198,15 @@ python3.11 -B scripts/review.py /path/to/films --open
 
 ---
 
-## 5. 五大影视制片工序与修改单回传
+## 5. 六大影视制片工序与修改单回传
 
 在放映厅点击任意期的 3:4 海报（或卡片上的工序快捷按钮），即进入该期的统一满屏 DI 审片室（顶部左上角随时点击 **「← 片目大厅」** 切回多期总览）：
 
-1. **01 剧作与分镜（`#/.../script`）**：严格遵循 **「先文字分镜确认（01A）→ 再逐镜生图作为 Keyframe（01B）」** 两步法；未生图时显示分镜文字与占位提示，完成后在「图文分镜墙 / 分镜表」同步呈现每镜脚本与 16:9 Keyframe 关键帧（支持灯箱放大与 `2.39:1` 光学辅助线），判定项：`定稿 / 修改脚本 / 删减镜头 / 待议`。
+1. **01 剧作与分镜（`#/.../script`）**：严格遵循 **「先文字分镜确认（01A）→ 再逐镜生图作为 Keyframe（01B）」** 两步法；默认满屏三栏「分镜监看台」（可切「图文分镜墙 / 分镜表」），`↑/↓` 切镜、`←/→` 切工序，判定项：`定稿 / 修改脚本 / 删减镜头 / 待议`。
 2. **02 视觉定调（`#/.../lookdev`）**：`定妆通过 / 局部精修 / 重定构图 / 待定`，满屏三栏监看台 + `2.39:1` 光学辅助线 + 全屏灯箱 + 图墙全览。
-3. **03 每日样片（`#/.../dailies`）**：`样片过检 / 微调剪点 / 退回重拍 / 修正拟音`，比例光学时间轴连续串播 + 定妆母图对照 + `IN / OUT / XFADE` 剪点微调。
-4. **04 精剪与混录（`#/.../mixing`）**：`锁定精剪 / 调整剪辑 / 重混音轨 / 重制物料`，24fps 成片监看 + 无损分轨互斥独奏监听 + 海报/抽帧检视。
-5. **05 母版交付（`#/.../mastering`）**：`签核发行 / 退回修订`，技术质检表、制片台账与最终发行海报/联系表展示。
+3. **03 角色音色（`#/.../casting`）**：`定角锁定 / 微调语气 / 更换声线 / 待定`，满屏三栏音色试听台（左角色声线表、中人物定妆与试音台词/WAV 播放器、右可编辑音色/语气/`voice_lock` 参数栏），支持切换「声线对照墙」横向试听对比；无对白纯视听期数自动显示「免配」并跳过。
+4. **04 每日样片（`#/.../dailies`）**：`样片过检 / 微调剪点 / 退回重拍 / 修正拟音`，比例光学时间轴连续串播 + Keyframe 与定妆母图对照 + `IN / OUT / XFADE` 剪点微调，`↑/↓` 切镜、`←/→` 步进 `1s`（`Shift+←/→` 逐帧 `1/24s`）。
+5. **05 精剪与混录（`#/.../mixing`）**：`锁定精剪 / 调整剪辑 / 重混音轨 / 重制物料`，24fps 成片监看 + 无损分轨互斥独奏监听 + 院线海报/4×4 抽帧检视。
+6. **06 母版交付（`#/.../mastering`）**：`签核发行 / 退回修订`，技术质检表、制片台账与最终发行海报/联系表展示。
 
 用户点击 **「复制本阶段修改单」** 或 **「导出全流程审片单」** 后贴回对话，Agent 严禁改动已签核项，仅针对标为修订/重拍的条目返工，并在更新磁盘后跑 `validate_issue.py`（浏览器通过 HMR 自动热刷新）。

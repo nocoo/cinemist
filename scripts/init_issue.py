@@ -70,9 +70,10 @@ def create_issue(
     if issue_dir.exists():
         raise FileExistsError(f"Issue directory already exists: {issue_dir}")
 
-    for sub in ("keyframes", "assets", "clips", "audio", "output/stems", "production"):
+    for sub in ("keyframes", "assets", "voices", "clips", "audio", "output/stems", "production"):
         (issue_dir / sub).mkdir(parents=True, exist_ok=True)
 
+    has_voice = "无对白" not in dialogue_mode
     payload: dict[str, Any] = {
         "schema_version": "1.0",
         "id": folder_id,
@@ -93,10 +94,19 @@ def create_issue(
         "continuity": "Grounded photorealistic 35mm anamorphic live-action cinema, shallow depth of field, natural film grain.",
         "sound_design": "Original instrumental score with clean environmental foley and deliberate negative space.",
         "poster": "output/cover_3x4.jpg",
+        "modules": {
+            "storyboard_keyframes": True,
+            "lookdev": True,
+            "voice_casting": has_voice,
+            "music_score": True,
+            "theatrical_poster": True,
+            "stems": True,
+        },
         "models": {
             "image": "Nano Banana 3",
             "poster": "GPT Image",
             "video": "Gemini Omni 1.2 Flash",
+            "speech": "Gemini 3.8 Flash TTS" if has_voice else "",
             "music": "Lyria 4",
         },
         "palette": [
@@ -105,6 +115,7 @@ def create_issue(
             {"name": "视觉焦点", "hex": "#2E8B57"},
         ],
         "assets": [],
+        "cast": [],
         "shots": [
             {
                 "id": "SHOT_01",
@@ -149,7 +160,7 @@ def main() -> None:
     parser.add_argument("--aspect", default="16:9", choices=["16:9", "9:16", "2.39:1", "4:3"])
     parser.add_argument("--fps", type=int, default=24)
     parser.add_argument("--mode", default="semi-auto", choices=["semi-auto", "auto"])
-    parser.add_argument("--dialogue-mode", default="无对白 · 纯视听叙事")
+    parser.add_argument("--dialogue-mode", default="角色配音 + 旁白")
     parser.add_argument("--tag", action="append", default=[], help="Repeatable tag (e.g. --tag 科幻)")
     parser.add_argument("--number", type=int, default=None, help="Explicit issue number (auto-increments if omitted)")
     parser.add_argument("--date", default=None, help="Explicit YYYY-MM-DD date (defaults to today)")

@@ -1,5 +1,5 @@
 export type PhaseKey =
-  "script" | "lookdev" | "dailies" | "mixing" | "mastering";
+  "script" | "lookdev" | "casting" | "dailies" | "mixing" | "mastering";
 
 export type DecisionTone = "ok" | "warn" | "bad" | "info";
 
@@ -52,13 +52,28 @@ export const PHASES: readonly PhaseDefinition[] = [
     ],
   },
   {
-    key: "dailies",
+    key: "casting",
     index: "03",
+    code: "AUDIO // VOICE CASTING",
+    shortLabel: "角色音色",
+    title: "角色音色与配音试听",
+    subtitle:
+      "为每位角色与旁白选定声线、试听 WAV 样条、核查多音字排雷并锁定跨镜表演风格词",
+    decisions: [
+      { value: "lock_voice", label: "定角锁定", code: "LOCK", tone: "ok" },
+      { value: "retune", label: "微调语气", code: "RETUNE", tone: "warn" },
+      { value: "recast", label: "更换声线", code: "RECAST", tone: "bad" },
+      { value: "hold", label: "待定", code: "HOLD", tone: "info" },
+    ],
+  },
+  {
+    key: "dailies",
+    index: "04",
     code: "PROD // DAILIES",
     shortLabel: "每日样片",
     title: "每日样片审片室",
     subtitle:
-      "比例时间轴连续串播 · 对照定妆母图核检表演动态，微调入出点与叠化或退回重拍",
+      "比例时间轴连续串播 · 对照 Keyframe 与定妆母图核检表演动态，微调入出点或退回重拍",
     decisions: [
       { value: "print", label: "样片过检", code: "PRINT", tone: "ok" },
       { value: "retrim", label: "微调剪点", code: "RETRIM", tone: "info" },
@@ -68,12 +83,12 @@ export const PHASES: readonly PhaseDefinition[] = [
   },
   {
     key: "mixing",
-    index: "04",
+    index: "05",
     code: "POST // FINE CUT & MIX",
     shortLabel: "精剪混录",
     title: "精剪合版与多轨混录",
     subtitle:
-      "24fps 精剪成片监看、无损音频分轨互斥独奏监听、发行海报与抽帧检视表复核",
+      "24fps 精剪成片监看、无损音频分轨互斥独奏监听（Mix / Dialogue / Score / Foley）与海报复核",
     decisions: [
       { value: "lock_cut", label: "锁定精剪", code: "LOCK", tone: "ok" },
       { value: "recut", label: "调整剪辑", code: "RECUT", tone: "warn" },
@@ -83,7 +98,7 @@ export const PHASES: readonly PhaseDefinition[] = [
   },
   {
     key: "mastering",
-    index: "05",
+    index: "06",
     code: "DI // MASTERING",
     shortLabel: "母版交付",
     title: "套底母版与发行交付",

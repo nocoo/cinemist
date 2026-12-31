@@ -378,7 +378,7 @@ class MovieTest(unittest.TestCase):
 
         self.assertTrue((REPO / "studio/src/view/lobbyView.ts").is_file())
         phases_text = (REPO / "studio/src/model/phases.ts").read_text(encoding="utf-8")
-        for label in ("剧作分镜", "视觉定调", "每日样片", "精剪混录", "母版交付"):
+        for label in ("剧作分镜", "视觉定调", "角色音色", "每日样片", "精剪混录", "母版交付"):
             self.assertIn(label, phases_text)
         self.assertNotIn("第一关", phases_text)
         self.assertNotIn("关卡", phases_text)
@@ -389,7 +389,7 @@ class MovieTest(unittest.TestCase):
         ep2 = init_issue.create_issue(lib, slug="second-tale", title="第二部", tags=["科幻", "24FPS"])
         self.assertEqual(ep1.name, "001-first-tale")
         self.assertEqual(ep2.name, "002-second-tale")
-        for sub in ("keyframes", "assets", "clips", "audio", "output/stems", "production"):
+        for sub in ("keyframes", "assets", "voices", "clips", "audio", "output/stems", "production"):
             self.assertTrue((ep1 / sub).is_dir())
             self.assertTrue((ep2 / sub).is_dir())
         report = validate_issue.validate_target(lib, skip_media=True)

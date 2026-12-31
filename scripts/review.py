@@ -26,7 +26,7 @@ from typing import Any
 
 from validate_issue import discover_issue_dirs, validate_target
 
-PHASES = ("script", "lookdev", "dailies", "mixing", "mastering")
+PHASES = ("script", "lookdev", "casting", "dailies", "mixing", "mastering")
 STUDIO_DIR = Path(__file__).resolve().parents[1] / "studio"
 
 

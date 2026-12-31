@@ -12,6 +12,33 @@ export interface IssueMeta {
   tags?: string[];
 }
 
+export interface VoiceCastMember {
+  id: string;
+  character: string;
+  role?: string;
+  delivery_mode?: string;
+  model?: string;
+  voice?: string;
+  style?: string;
+  voice_lock?: string;
+  avatar_asset?: string;
+  avatar_src?: string;
+  sample_text?: string;
+  sample_audio?: string;
+  sample_audio_src?: string;
+  audio_exists?: boolean;
+  polyphone_checked?: boolean;
+}
+
+export interface ProjectModules {
+  storyboard_keyframes?: boolean;
+  lookdev?: boolean;
+  voice_casting?: boolean;
+  music_score?: boolean;
+  theatrical_poster?: boolean;
+  stems?: boolean;
+}
+
 export interface LookdevAsset {
   id: string;
   role?: string;
@@ -100,8 +127,10 @@ export interface FilmProject {
   sound_design?: string;
   poster?: string;
   poster_src?: string;
+  modules?: ProjectModules;
   models?: Record<string, string>;
   palette?: PaletteSwatch[];
+  cast?: VoiceCastMember[];
   assets?: LookdevAsset[];
   shots?: ShotItem[];
   cut?: CutBundle;
@@ -133,6 +162,8 @@ export interface CatalogIssueSummary {
     clipsReady: number;
     assets: number;
     assetsReady: number;
+    cast: number;
+    voicesReady: number;
     stemsReady: number;
   };
   availability: Record<PhaseKey, boolean>;
@@ -179,6 +210,9 @@ export function getTrackedIds(phase: PhaseKey, project: FilmProject): string[] {
   }
   if (phase === "lookdev") {
     return (project.assets ?? []).map((a) => a.id);
+  }
+  if (phase === "casting") {
+    return (project.cast ?? []).map((c) => c.id);
   }
   const bundle =
     phase === "mastering" ? (project.delivery ?? project.cut) : project.cut;

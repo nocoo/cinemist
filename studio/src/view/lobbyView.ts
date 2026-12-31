@@ -10,6 +10,7 @@ const STATUS_LABELS: Record<
   mastered: { label: "母版已成片", code: "MASTERED", tone: "ok" },
   mixing: { label: "精剪混录中", code: "MIXING", tone: "info" },
   dailies: { label: "样片拍摄中", code: "DAILIES", tone: "warn" },
+  casting: { label: "音色定角中", code: "CASTING", tone: "info" },
   lookdev: { label: "视觉定调中", code: "LOOKDEV", tone: "warn" },
   preprod: { label: "剧作筹备中", code: "PRE-PROD", tone: "muted" },
 };
@@ -87,7 +88,7 @@ function renderShowcaseCard(item: CatalogIssueSummary): string {
           <span class="meta-dot"></span>
           <span class="status-pill tone-${badge.tone}">${esc(badge.label)} · ${badge.code}</span>
           <span class="meta-dot"></span>
-          <span>工序就绪 ${readyPhases}/5</span>
+          <span>工序就绪 ${readyPhases}/${PHASES.length}</span>
         </div>
         <span class="mono muted">DIR // ${esc(item.dirName)}/project.json</span>
       </div>

@@ -1020,6 +1020,67 @@
   outline-offset: -1px;
   box-shadow: 0 0 0 3px var(--signal-soft);
 }
+
+/* Phase 03 Voice Casting Studio Stage */
+.casting-center {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+  display: grid;
+  grid-template-columns: minmax(260px, 0.9fr) minmax(320px, 1.3fr);
+  gap: 20px;
+  align-items: center;
+}
+.casting-portrait-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border: 1px solid #273344;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.casting-portrait-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: zoom-in;
+}
+.casting-audition-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.audition-quote {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--text);
+}
+.audition-quote.hero {
+  font-size: 19px;
+  padding: 16px 18px;
+  background: #0d121a;
+  border-color: #243041;
+  color: #eef2f6;
+}
+.hero-stem {
+  background: #0d121a;
+  border-color: #243041;
+  color: #eef2f6;
+}
+@media (max-width: 1320px) {
+  .casting-center {
+    grid-template-columns: 1fr;
+    align-content: start;
+  }
+}
 .script-table .col-verdict {
   width: 245px;
 }

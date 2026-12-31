@@ -141,6 +141,7 @@ describe("routing, cinema terminology & review export", () => {
     expect(labels).toEqual([
       "剧作分镜",
       "视觉定调",
+      "角色音色",
       "每日样片",
       "精剪混录",
       "母版交付",
@@ -169,7 +170,7 @@ describe("routing, cinema terminology & review export", () => {
       edits: { SHOT_02: { trim_end: "5.80" } },
       directorNote: "其余镜头节奏满意。",
     });
-    expect(md).toContain("审片修改单 · 《绿衣女》 · 03 每日样片审片室");
+    expect(md).toContain("审片修改单 · 《绿衣女》 · 04 每日样片审片室");
     expect(md).toContain("## 签核通过（1 项）");
     expect(md).toContain("SHOT_01");
     expect(md).toContain("**SHOT_02** [退回重拍 (RETAKE)]");

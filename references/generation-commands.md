@@ -95,7 +95,25 @@ python3.11 -B scripts/gemini_media.py image \
 
 ---
 
-## 4. 每日样片拍摄（Stage 03：`clips/SHOT_XX.mp4`）
+## 3B. 角色音色设计与试音样条（Stage 03：`voices/`）
+
+凡启用配音、旁白或原生口型对白的期数，在进入拍片前先为每位角色生成 5–10 秒试音样条供导演在 `03 角色音色` 审片台听审锁定：
+
+```bash
+# 使用 Gemini 3.8 Flash TTS 为角色/旁白生成试音样条 WAV
+python3.11 -B scripts/gemini_media.py speech \
+  "深山古刹，夜雨微寒，唯有一盏孤灯未灭。" \
+  --model gemini-3.8-flash-tts \
+  --voice Sulafat \
+  --style "Warm restrained Chinese literary narrator, close mic, calm measured pace." \
+  -o /path/to/films/002-my-story/voices/VOICE_NARRATOR_audition.wav
+```
+
+全部试音样条写入 `cast[]`（含 `voice`、`style`、`voice_lock`、`avatar_asset`、`sample_text`、`sample_audio`、`polyphone_checked: true`），将 `issue.status` 置为 `"casting"` 后跑 `validate_issue.py`，在 `03 角色音色` 试听签核后再进每日样片拍摄。
+
+---
+
+## 4. 每日样片拍摄（Stage 04：`clips/SHOT_XX.mp4`）
 
 **强制铁律**：
 1. 严格串行执行，开工前后查 `gflow credits --json` 核算真实扣费；

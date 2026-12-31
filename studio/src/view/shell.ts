@@ -1,5 +1,6 @@
 import { PHASE_MAP, PHASES } from "../model/phases";
 import type { ScreeningRoomViewModel } from "../viewmodel/screeningRoomVM";
+import { renderCastingView } from "./castingView";
 import { renderDailiesView } from "./dailiesView";
 import { esc, ICONS } from "./html";
 import { renderLobbyContent } from "./lobbyView";
@@ -24,7 +25,9 @@ export function renderConduitItems(vm: ScreeningRoomViewModel): string {
       .filter(Boolean)
       .join(" ");
     const badge = !avail
-      ? "待建"
+      ? phase.key === "casting"
+        ? "免配"
+        : "待建"
       : prog.done > 0
         ? `${prog.done}/${prog.total}`
         : isActive
@@ -68,6 +71,12 @@ export function renderKbdHint(vm: ScreeningRoomViewModel): string {
     }
     return `<span class="kbd">↑</span><span class="kbd">↓</span> 切图 · <span class="kbd">←</span><span class="kbd">→</span> 切工序 · <span class="kbd">G</span> 辅助线 · <span class="kbd">F</span> 灯箱 · <span class="kbd">1-4</span> 签核`;
   }
+  if (phase === "casting") {
+    if (vm.castingLayout === "wall") {
+      return `<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> 网格移动焦点 · <span class="kbd">Enter</span> 试听 · <span class="kbd">1-4</span> 定角 · <span class="kbd">[</span><span class="kbd">]</span> 切工序`;
+    }
+    return `<span class="kbd">↑</span><span class="kbd">↓</span> 切角色 · <span class="kbd">←</span><span class="kbd">→</span> 切工序 · <span class="kbd">Space</span> 试听播停 · <span class="kbd">1-4</span> 定角`;
+  }
   if (phase === "dailies") {
     if (vm.dailiesLayout === "wall") {
       return `<span class="kbd">↑</span><span class="kbd">↓</span><span class="kbd">←</span><span class="kbd">→</span> 网格移动焦点 · <span class="kbd">Enter</span> 播停 · <span class="kbd">1-4</span> 签核 · <span class="kbd">[</span><span class="kbd">]</span> 切工序`;
@@ -83,6 +92,8 @@ export function renderActiveStage(vm: ScreeningRoomViewModel): string {
       return renderScriptView(vm);
     case "lookdev":
       return renderLookdevView(vm);
+    case "casting":
+      return renderCastingView(vm);
     case "dailies":
       return renderDailiesView(vm);
     case "mixing":

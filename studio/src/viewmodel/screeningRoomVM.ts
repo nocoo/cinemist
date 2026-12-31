@@ -87,12 +87,14 @@ export class ScreeningRoomViewModel {
   // Screening room state
   selectedScriptIdx = 0;
   selectedLookdevIdx = 0;
+  selectedCastingIdx = 0;
   selectedDailiesIdx = 0;
   focusedGridIdx = 0;
   dailiesAutoplayPending = false;
   scriptLayout: ScriptLayoutMode = "console";
   scriptFilter: ScriptFilterMode = "all";
   lookdevLayout: MediaLayoutMode = "console";
+  castingLayout: MediaLayoutMode = "console";
   dailiesLayout: MediaLayoutMode = "console";
   opticalGuideOn = false;
   directorNoteOpen = false;
@@ -231,6 +233,7 @@ export class ScreeningRoomViewModel {
       }
       this.selectedScriptIdx = 0;
       this.selectedLookdevIdx = 0;
+      this.selectedCastingIdx = 0;
       this.selectedDailiesIdx = 0;
       this.focusedGridIdx = 0;
       this.directorNoteOpen = false;
@@ -244,11 +247,14 @@ export class ScreeningRoomViewModel {
 
     const shotCount = env.project.shots?.length ?? 0;
     const assetCount = env.project.assets?.length ?? 0;
+    const castCount = env.project.cast?.length ?? 0;
     const playableCount = this.getPlayableShots().length;
     if (shotCount > 0 && this.selectedScriptIdx >= shotCount)
       this.selectedScriptIdx = 0;
     if (assetCount > 0 && this.selectedLookdevIdx >= assetCount)
       this.selectedLookdevIdx = 0;
+    if (castCount > 0 && this.selectedCastingIdx >= castCount)
+      this.selectedCastingIdx = 0;
     if (playableCount > 0 && this.selectedDailiesIdx >= playableCount)
       this.selectedDailiesIdx = 0;
 
@@ -351,10 +357,13 @@ export class ScreeningRoomViewModel {
   getAdjacentPhase(delta: -1 | 1): PhaseKey | null {
     if (!this.envelope) return null;
     const idx = getPhaseIndex(this.activePhase);
-    const next = idx + delta;
-    if (next < 0 || next >= PHASES.length) return null;
-    const key = PHASES[next].key;
-    return this.envelope.availability[key] ? key : null;
+    let next = idx + delta;
+    while (next >= 0 && next < PHASES.length) {
+      const key = PHASES[next].key;
+      if (this.envelope.availability[key]) return key;
+      next += delta;
+    }
+    return null;
   }
 
   toggleTheme(): void {
@@ -392,6 +401,20 @@ export class ScreeningRoomViewModel {
     this.lookdevLayout = mode;
     this.focusedGridIdx = 0;
     this.emit("layout");
+  }
+
+  setCastingLayout(mode: MediaLayoutMode): void {
+    if (this.castingLayout === mode) return;
+    this.castingLayout = mode;
+    this.focusedGridIdx = 0;
+    this.emit("layout");
+  }
+
+  selectCasting(index: number): void {
+    const count = this.envelope?.project.cast?.length ?? 0;
+    if (count === 0) return;
+    this.selectedCastingIdx = ((index % count) + count) % count;
+    this.emit("selection");
   }
 
   setDailiesLayout(mode: MediaLayoutMode): void {

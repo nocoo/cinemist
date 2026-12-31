@@ -26,7 +26,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,63}$")
 EMAIL_RE = re.compile(r"[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 SECRET_RE = re.compile(r"(AIza[0-9A-Za-z_-]{20,}|sk-[A-Za-z0-9]{20,})")
-VALID_STATUSES = ("preprod", "lookdev", "dailies", "mixing", "mastered")
+VALID_STATUSES = ("preprod", "lookdev", "casting", "dailies", "mixing", "mastered")
 STATUS_RANK = {name: idx for idx, name in enumerate(VALID_STATUSES)}
 
 
@@ -120,6 +120,8 @@ def validate_issue(issue_dir: Path, skip_media: bool = False, probe_media: bool 
         "assets_present": 0,
         "keyframes_total": 0,
         "keyframes_present": 0,
+        "cast_total": 0,
+        "voices_present": 0,
         "clips_total": 0,
         "clips_present": 0,
         "stems_total": 0,
@@ -260,6 +262,46 @@ def validate_issue(issue_dir: Path, skip_media: bool = False, probe_media: bool 
         for ref in asset.get("refs") or []:
             if ref not in asset_ids:
                 errors.append(f"assets[{aid}].refs: unknown asset reference {ref!r}")
+
+    # 2B. Voice Casting (optional on silent films, validated when cast[] is populated)
+    cast = data.get("cast")
+    cast_ids: set[str] = set()
+    if cast is None:
+        cast = []
+    if not isinstance(cast, list):
+        errors.append("cast: must be an array")
+        cast = []
+    media_stats["cast_total"] = len(cast)
+    for idx, member in enumerate(cast):
+        if not isinstance(member, dict):
+            errors.append(f"cast[{idx}]: must be an object")
+            continue
+        cid = member.get("id")
+        if not isinstance(cid, str) or not cid.strip():
+            errors.append(f"cast[{idx}].id: required string")
+            continue
+        if cid in cast_ids:
+            errors.append(f"cast[{idx}].id: duplicate voice cast id {cid!r}")
+        cast_ids.add(cid)
+        if not (isinstance(member.get("character"), str) and member["character"].strip()):
+            errors.append(f"cast[{cid}].character: required character name")
+        avatar_id = member.get("avatar_asset")
+        if avatar_id and asset_ids and avatar_id not in asset_ids:
+            errors.append(f"cast[{cid}].avatar_asset: unknown asset reference {avatar_id!r}")
+        vp = check_isolated_path(member.get("sample_audio"), issue_dir, f"cast[{cid}].sample_audio", errors)
+        if not skip_media and vp is not None:
+            if vp.is_file() and vp.stat().st_size > 0:
+                media_stats["voices_present"] += 1
+                if probe_media:
+                    info = ffprobe_info(vp)
+                    if info and "error" in info:
+                        errors.append(f"cast[{cid}].sample_audio: unreadable audio ({info['error']})")
+                    elif info:
+                        astreams = [s for s in info.get("streams", []) if s.get("codec_type") == "audio"]
+                        if not astreams:
+                            errors.append(f"cast[{cid}].sample_audio: missing audio stream")
+            elif rank >= STATUS_RANK["casting"]:
+                errors.append(f"cast[{cid}].sample_audio: missing audition audio {member.get('sample_audio')!r}")
 
     # 3. Shots (Script & Dailies)
     shots = data.get("shots")
@@ -483,6 +525,7 @@ def main() -> None:
                 f"({item.get('id')}, {item.get('date')}, status={item.get('status')}) — "
                 f"keyframes {m['keyframes_present']}/{m['keyframes_total']}, "
                 f"assets {m['assets_present']}/{m['assets_total']}, "
+                f"voices {m['voices_present']}/{m['cast_total']}, "
                 f"clips {m['clips_present']}/{m['clips_total']}, "
                 f"stems {m['stems_present']}/{m['stems_total']}, "
                 f"poster={'OK' if m['poster_ok'] else '—'}, master={'OK' if m['master_ok'] else '—'}"
