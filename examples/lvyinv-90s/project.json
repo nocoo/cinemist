@@ -1,0 +1,49 @@
+{
+  "id": "lvyinv-90s",
+  "title": "绿衣女",
+  "mode": "semi-auto",
+  "logline": "破败深山古寺中，素衣书生与翠裙少女烛下静坐；异响惊散后书生提灯寻至屋檐，挑网救下被黑蛛围困的翡翠绿蜂，绿蜂于白宣纸蘸墨写下「谢」字振翅飞入冷月。",
+  "duration_target": "90s (1:30)",
+  "aspect": "16:9",
+  "dialogue_mode": "无对白 · 纯视听叙事",
+  "continuity": "Grounded photorealistic live-action Chinese historical cinema, 35mm anamorphic film grain, shallow depth of field, painterly Rembrandt chiaroscuro, cold slate-blue mountain night (#1A2634) vs warm amber candlelight (#E8A856), emerald green (#2E8B57) exclusively on the maiden's sheer silk gown and the emerald wasp.",
+  "sound_design": "Lyria 4 极简古琴与洞箫留白原声（0:20 入箫、0:36 异响骤静、1:08 舒缓告别），配合真实环境拟音：远山夜风、翻书沙沙、风吹窗纸、烛火噼啪、凄厉远呼、脚步喘息、竹枝挑网、虫足擦纸与振翅嗡鸣。",
+  "models": {
+    "image": "Nano Banana 3 (nano3)",
+    "video": "Gemini Omni 1.2 Flash (omni-1.2-flash)",
+    "music": "Lyria 4 (lyria-4)"
+  },
+  "palette": [
+    { "name": "冷青夜色", "hex": "#1A2634" },
+    { "name": "暖黄烛光", "hex": "#E8A856" },
+    { "name": "翡翠绿焦点", "hex": "#2E8B57" }
+  ],
+  "assets": [
+    { "id": "CHAR_01_SCHOLAR", "role": "书生三视图（素色粗麻长衫）", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/CHAR_01_SCHOLAR.jpg", "refs": [] },
+    { "id": "CHAR_02_MAIDEN", "role": "绿衣少女三视图（翠绿轻纱长裙）", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/CHAR_02_MAIDEN.jpg", "refs": [] },
+    { "id": "SCENE_01_TEMPLE_EXT", "role": "深山破败古寺远景（唯有一窗暖灯）", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/SCENE_01_TEMPLE_EXT.jpg", "refs": [] },
+    { "id": "SCENE_02_STUDY_INT", "role": "古寺书房内景（烛台、砚台、白宣纸、窗棂）", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/SCENE_02_STUDY_INT.jpg", "refs": [] },
+    { "id": "SCENE_03_CORRIDOR", "role": "破败古寺外部木质回廊", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/SCENE_03_CORRIDOR.jpg", "refs": [] },
+    { "id": "PROP_01_WASP_WEB", "role": "屋檐银光蛛网、翡翠绿蜂与逼近黑蛛微距", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/PROP_01_WASP_WEB.jpg", "refs": [] },
+    { "id": "KEY_12A_INK_START", "role": "镜头12A首帧：绿蜂蘸墨踏上白宣纸", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/KEY_12A_INK_START.jpg", "refs": ["SCENE_02_STUDY_INT", "PROP_01_WASP_WEB"] },
+    { "id": "KEY_12B_XIE_WRITING", "role": "镜头12B首帧：宣纸湿墨「谢」字将成", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/KEY_12B_XIE_WRITING.jpg", "refs": ["KEY_12A_INK_START"] },
+    { "id": "KEY_12B_XIE_DONE_FLY", "role": "镜头12B尾帧：「谢」字完整、绿蜂振翅离纸", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/KEY_12B_XIE_DONE_FLY.jpg", "refs": ["KEY_12B_XIE_WRITING"] },
+    { "id": "KEY_12C_MOON_WINDOW", "role": "镜头12C尾帧：木格窗外冷月古刹与远去绿影", "model": "Nano Banana 3", "aspect": "16:9", "file": "01_assets/KEY_12C_MOON_WINDOW.jpg", "refs": ["SCENE_02_STUDY_INT", "SCENE_01_TEMPLE_EXT"] }
+  ],
+  "shots": [
+    { "id": "SHOT_01", "scene": "破败古寺孤灯", "timecode": "0:00-0:07", "duration": 7, "mode": "i2v", "shot_size": "大远景", "camera": "缓慢推进 (Dolly In)", "action": "深山密林破败古寺雾气缭绕，漆黑建筑群中唯有一扇木格窗透出孤零零的暖黄灯火。", "lighting": "冷青月光笼罩山林，与窗内暖光强烈冷暖对比。", "audio": "远山松林夜风、极静古琴独奏泛音。", "refs": ["SCENE_01_TEMPLE_EXT"], "trim_start": 0.05, "trim_end": 6.95, "xfade_after": 0.35 },
+    { "id": "SHOT_02", "scene": "书生伏案夜读", "timecode": "0:07-0:13", "duration": 6, "mode": "r2v", "shot_size": "中景", "camera": "固定机位 / 微右摇", "action": "书房内书生伏案夜读，桌角烛火摇曳，旁放磨好墨的砚台与空白宣纸。", "lighting": "烛光伦勃朗光，书案温暖，四周墙角沉入暗影。", "audio": "烛火轻噼啪、薄纸翻页沙沙声。", "refs": ["CHAR_01_SCHOLAR", "SCENE_02_STUDY_INT"], "trim_start": 0.05, "trim_end": 5.95, "xfade_after": 0.25 },
+    { "id": "SHOT_03", "scene": "绿纱无声过槛", "timecode": "0:13-0:20", "duration": 7, "mode": "r2v", "shot_size": "低机位特写", "camera": "微距平推 (Truck)", "action": "窗纸无风自动；一角轻盈的翡翠绿纱裙无声滑过木质门槛，裙摆随风荡漾。", "lighting": "门外冷月逆光勾勒半透明绿纱发光边缘。", "audio": "风吹薄窗纸轻颤、轻纱拂木。", "refs": ["CHAR_02_MAIDEN", "SCENE_02_STUDY_INT"], "trim_start": 0.05, "trim_end": 6.95, "xfade_after": 0.30 },
+    { "id": "SHOT_04", "scene": "少女低眉浅笑", "timecode": "0:20-0:28", "duration": 8, "mode": "r2v", "shot_size": "中近景", "camera": "缓慢弧形环绕 (Arc)", "action": "绿衣少女坐书生对面，低眉浅笑，手指轻触案边，黑发如瀑，神态婉约。", "lighting": "暖烛柔亮面部，冷月在发丝肩头形成轮廓光。", "audio": "微弱烛火与衣袖轻擦；洞箫轻入。", "refs": ["CHAR_02_MAIDEN", "SCENE_02_STUDY_INT"], "trim_start": 0.05, "trim_end": 7.95, "xfade_after": 0.30 },
+    { "id": "SHOT_05", "scene": "暖烛静坐浮尘", "timecode": "0:28-0:36", "duration": 8, "mode": "r2v", "shot_size": "双人中景", "camera": "极缓推进 (Slow Push)", "action": "书生抬头温柔凝视，两人静静对坐，细微浮尘在暖光束中缓缓飘动。", "lighting": "柔和暖调、极浅景深，静谧超越尘世。", "audio": "安静烛火、琴箫柔缓交织。", "refs": ["CHAR_01_SCHOLAR", "CHAR_02_MAIDEN", "SCENE_02_STUDY_INT"], "trim_start": 0.05, "trim_end": 7.95, "xfade_after": 0.20 },
+    { "id": "SHOT_06", "scene": "窗外异响惊惶", "timecode": "0:36-0:43", "duration": 7, "mode": "r2v", "shot_size": "面部特写", "camera": "轻微急推 (Subtle Zoom)", "action": "窗外突传细微异响，少女笑容骤敛惊惶瞥窗，烛火猛跳暗影扫过半边脸庞。", "lighting": "烛火剧烈摇晃，氛围骤冷。", "audio": "配乐骤静、窗外干枯擦响、轻喘与烛火爆裂。", "refs": ["CHAR_02_MAIDEN", "SCENE_02_STUDY_INT"], "trim_start": 0.05, "trim_end": 6.95, "xfade_after": 0.08 },
+    { "id": "SHOT_07", "scene": "回眸没入黑暗", "timecode": "0:43-0:48", "duration": 5, "mode": "r2v", "shot_size": "中景", "camera": "摇镜跟拍 (Pan)", "action": "少女仓促起身，临出门前回眸凄婉深看一眼，身影没入漆黑门外。", "lighting": "温暖室内速切冰冷死寂黑暗。", "audio": "急促衣袂沙响、轻急木地板脚步、冷风。", "refs": ["CHAR_02_MAIDEN", "SCENE_02_STUDY_INT"], "trim_start": 0.05, "trim_end": 4.95, "xfade_after": 0.08 },
+    { "id": "SHOT_08", "scene": "提灯冲入回廊", "timecode": "0:48-0:54", "duration": 6, "mode": "r2v", "shot_size": "中景", "camera": "手持跟拍 (Tracking)", "action": "门外传来短促凄厉轻呼，书生惊起抓油灯冲出房门，跑进空无一人的破败回廊。", "lighting": "摇晃暖色提灯光圈切开冷蓝夜幕。", "audio": "远方凄厉短呼、急促石板奔跑声与喘息。", "refs": ["CHAR_01_SCHOLAR", "SCENE_03_CORRIDOR"], "trim_start": 0.05, "trim_end": 5.95, "xfade_after": 0.15 },
+    { "id": "SHOT_09", "scene": "举灯仰摇见网", "timecode": "0:54-1:01", "duration": 7, "mode": "r2v (chain_from: SHOT_08)", "shot_size": "仰拍中景", "camera": "缓慢上摇 (Tilt Up)", "action": "书生停步倾听微弱嗡鸣，举高油灯，镜头随视线扫上高处木檐银光巨网。", "lighting": "提灯扫过斑驳梁柱照亮银光蛛网。", "audio": "脚步骤停、高处细弱求救嗡鸣。", "refs": ["SHOT_08尾帧", "CHAR_01_SCHOLAR", "SCENE_03_CORRIDOR", "PROP_01_WASP_WEB"], "trim_start": 0.10, "trim_end": 6.90, "xfade_after": 0.25 },
+    { "id": "SHOT_10", "scene": "绿蜂困网黑蛛逼近", "timecode": "1:01-1:08", "duration": 7, "mode": "i2v", "shot_size": "微距特写", "camera": "缓慢推进 (Dolly In)", "action": "巨网中央翡翠绿蜂被蛛丝缠住翅膀无力震颤，阴影中黑蜘蛛缓缓逼近。", "lighting": "冷冽月光照亮晶莹蛛丝与翡翠蜂壳光泽。", "audio": "蛛丝绷紧微响、绿蜂绝望振翅嗡鸣。", "refs": ["PROP_01_WASP_WEB"], "trim_start": 0.05, "trim_end": 6.95, "xfade_after": 0.25 },
+    { "id": "SHOT_11", "scene": "挑网救蜂置宣纸", "timecode": "1:08-1:15", "duration": 7, "mode": "r2v", "shot_size": "近景", "camera": "随手势下摇 (Tilt Down)", "action": "竹枝挑破蛛网，书生小心捧起脱险绿蜂，轻放在暖烛书案雪白宣纸上。", "lighting": "回归温暖安宁烛光，危机解除。", "audio": "竹枝挑网轻脆声、温暖烛火与古琴转柔。", "refs": ["CHAR_01_SCHOLAR", "PROP_01_WASP_WEB", "SCENE_02_STUDY_INT"], "trim_start": 0.05, "trim_end": 6.95, "xfade_after": 0.30 },
+    { "id": "SHOT_12A", "scene": "蘸墨落笔", "timecode": "1:15-1:19", "duration": 5, "mode": "i2v", "shot_size": "俯拍微距", "camera": "俯拍锁定", "action": "绿蜂爬进砚台沾湿黑墨，吃力踩上白宣纸拖出第一道细弱湿墨痕。", "lighting": "高对比暖光白宣纸 + 湿黑墨 + 翡翠绿蜂。", "audio": "细微虫足蘸墨擦纸沙沙声、暖烛轻响。", "refs": ["KEY_12A_INK_START"], "trim_start": 0.05, "trim_end": 4.85, "xfade_after": 0.30 },
+    { "id": "SHOT_12B", "scene": "写「谢」振翅", "timecode": "1:19-1:25", "duration": 6, "mode": "i2v (首尾双帧)", "shot_size": "俯拍微距", "camera": "俯拍锁定", "action": "绿蜂收笔完成歪斜而清晰的「谢」字，停顿半息后舒展透明双翅振翅起飞。", "lighting": "暖光下墨字清晰可辨，蜂翅透亮。", "audio": "最后落笔微响、清晰轻盈的振翅起飞嗡鸣。", "refs": ["KEY_12B_XIE_WRITING", "KEY_12B_XIE_DONE_FLY"], "trim_start": 0.05, "trim_end": 5.40, "xfade_after": 0.15 },
+    { "id": "SHOT_12C", "scene": "穿窗冷月留白", "timecode": "1:25-1:30", "duration": 6, "mode": "i2v (首尾双帧接力)", "shot_size": "俯拍转中景仰摇", "camera": "缓缓拉远上摇", "action": "镜头自宣纸「谢」字拉远上摇，随绿蜂穿过敞开木格窗飞向明亮冷月，渐入黑屏尾卡。", "lighting": "暖室过渡至清冷明月高挂古刹。", "audio": "振翅声渐远、清冷夜风、古琴尾泛音自然消散。", "refs": ["SHOT_12B尾帧", "KEY_12C_MOON_WINDOW"], "trim_start": 0.95, "trim_end": 5.95, "xfade_after": 0.85 }
+  ]
+}

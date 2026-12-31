@@ -1,0 +1,353 @@
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from array import array
+from pathlib import Path
+from unittest.mock import patch
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))
+import extract_last_frame
+import movie
+import package
+import review
+
+
+def brief():
+    return {
+        "intent": "Explain",
+        "audience": "Travelers",
+        "continuity": "Morning light",
+        "flow": {"project": "demo", "profile": "fixture", "max_credits": 20},
+        "shots": [
+            {"id": "open", "seconds": 1, "image": {"prompt": "Station"}},
+            {
+                "id": "ride",
+                "seconds": 4,
+                "image": {
+                    "provider": "nano",
+                    "model": "gemini-nano-banana-3",
+                    "refs": ["ref.jpg"],
+                    "prompt": "Platform",
+                },
+                "video": {
+                    "prompt": "Train arrives",
+                    "model": "omni-1.2-flash",
+                    "resolution": "720p",
+                },
+                "speech": {
+                    "text": "Bienvenue",
+                    "at": 0.2,
+                    "voice": "Puck",
+                    "style": "warm",
+                    "model": "speech-v2",
+                },
+            },
+            {"id": "exit", "seconds": 4, "video": {"prompt": "Train exits"}},
+        ],
+        "music": {"prompt": "Instrumental jazz", "model": "music-v2"},
+    }
+
+
+class MovieTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.manifest = self.root / "film.json"
+        self.spec = brief()
+        (self.root / "ref.jpg").write_bytes(b"fixture")
+        (self.root / "ref2.jpg").write_bytes(b"fixture2")
+        self.build = self.root / "film.build"
+        self.empty_skills = self.root / "no_skills"
+        self.empty_skills.mkdir()
+
+    def invoke(self, mode="plan", *args):
+        self.manifest.write_text(json.dumps(self.spec))
+        out = io.StringIO()
+        with (
+            patch.object(
+                sys,
+                "argv",
+                [
+                    "movie",
+                    mode,
+                    str(self.manifest),
+                    "--skills",
+                    str(self.empty_skills),
+                    *args,
+                ],
+            ),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            movie.main()
+        return json.loads(out.getvalue())
+
+    def test_offline(self):
+        with patch("subprocess.run", side_effect=AssertionError):
+            plan = self.invoke()
+        self.assertFalse(self.build.exists())
+        self.assertEqual(plan["mode"], "auto")
+        self.assertEqual(plan["flow_cap_total"], 40)
+        self.assertEqual(
+            [j["provider"] for j in plan["jobs"]],
+            ["gpt", "nano", "flow", "speech", "flow", "music"],
+        )
+        self.assertAlmostEqual(plan["tracks"][0]["start"], 1.2)
+        self.assertEqual(plan["jobs"][2]["inputs"], ["ride-image"])
+        self.assertEqual(plan["jobs"][2]["options"]["video_mode"], "i2v")
+        self.assertEqual(plan["jobs"][4]["options"]["video_mode"], "t2v")
+
+    def test_r2v_two_frame_chain_and_flow_image(self):
+        self.spec["mode"] = "semi-auto"
+        self.spec["flow"]["agent_composer"] = True
+        self.spec["shots"] = [
+            {
+                "id": "s1",
+                "seconds": 6,
+                "image": {"provider": "flow", "model": "nano3", "prompt": "Temple"},
+                "video": {
+                    "model": "omni-1.2-flash",
+                    "resolution": "720p",
+                    "prompt": "Slow dolly in",
+                },
+            },
+            {
+                "id": "s2",
+                "seconds": 6,
+                "video": {
+                    "model": "omni-1.2-flash",
+                    "resolution": "720p",
+                    "refs": ["ref.jpg", "ref2.jpg"],
+                    "prompt": "Scholar in study",
+                },
+            },
+            {
+                "id": "s3",
+                "seconds": 6,
+                "video": {
+                    "model": "omni-1.2-flash",
+                    "resolution": "720p",
+                    "chain_from": "s2",
+                    "refs": ["ref.jpg"],
+                    "prompt": "Tilt up to spider web",
+                },
+            },
+            {
+                "id": "s4",
+                "seconds": 6,
+                "image": {"file": "ref.jpg"},
+                "video": {
+                    "model": "omni-1.2-flash",
+                    "resolution": "720p",
+                    "end_frame": "ref2.jpg",
+                    "prompt": "Finish ink stroke and fly",
+                },
+            },
+        ]
+        self.spec.pop("music")
+        with patch("subprocess.run", side_effect=AssertionError):
+            plan = self.invoke()
+        self.assertEqual(plan["mode"], "semi-auto")
+        jobs = {j["id"]: j for j in plan["jobs"]}
+        self.assertEqual(jobs["s1-image"]["provider"], "flow-image")
+        self.assertEqual(jobs["s2-video"]["options"]["video_mode"], "r2v")
+        self.assertEqual(len(jobs["s2-video"]["inputs"]), 2)
+        self.assertEqual(jobs["s3-video"]["options"]["video_mode"], "r2v")
+        self.assertEqual(jobs["s3-video"]["options"]["chain_from"], "s2")
+        self.assertEqual(jobs["s3-video"]["inputs"][0], "s2-video")
+        self.assertEqual(jobs["s4-video"]["options"]["video_mode"], "i2v")
+        self.assertTrue(jobs["s4-video"]["options"]["has_end_frame"])
+        self.assertEqual(len(jobs["s4-video"]["inputs"]), 2)
+        self.assertTrue(jobs["s4-video"]["options"]["agent_composer"])
+
+        r2v_cmd = movie.command(jobs["s2-video"], ["/a.jpg", "/b.jpg"], Path("/out.mp4"), self.empty_skills)
+        self.assertEqual(r2v_cmd[:2], ["video", "r2v"])
+        self.assertEqual(r2v_cmd.count("--ref"), 2)
+
+        two_cmd = movie.command(jobs["s4-video"], ["/start.jpg", "/end.jpg"], Path("/out.mp4"), self.empty_skills)
+        self.assertEqual(two_cmd[:2], ["video", "i2v"])
+        self.assertIn("--initial-frame", two_cmd)
+        self.assertIn("--end-frame", two_cmd)
+
+    def test_invalid_r2v_and_two_frame_constraints(self):
+        self.spec["shots"] = [
+            {
+                "id": "bad_end",
+                "seconds": 12,
+                "image": {"file": "ref.jpg"},
+                "video": {"model": "omni-1.2-flash", "end_frame": "ref2.jpg", "prompt": "Too long"},
+            }
+        ]
+        with self.assertRaisesRegex(ValueError, "at most 10 seconds"):
+            self.invoke()
+
+        self.spec["shots"] = [
+            {
+                "id": "bad_chain",
+                "seconds": 5,
+                "video": {"model": "omni-1.2-flash", "chain_from": "missing", "prompt": "Bad"},
+            }
+        ]
+        with self.assertRaisesRegex(ValueError, "Unknown earlier shot"):
+            self.invoke()
+
+    def test_cut_lengths_and_cross_cut_cast(self):
+        shot = self.spec["shots"][1]
+        shot["video"]["duration"] = shot.pop("seconds")
+        shot.update(frames=21, in_frame=24, scene="Station", beat="See the number change")
+        self.spec["cast"] = {"guide": {"voice": "Sulafat", "style": "Close and calm."}}
+        self.spec["cues"] = [
+            {
+                "id": "change",
+                "bus": "narration",
+                "at": 0.8,
+                "end": 3.2,
+                "speaker": "guide",
+                "text": "Platform sixteen.",
+                "style": "Stress teen.",
+            }
+        ]
+        with patch("subprocess.run", side_effect=AssertionError):
+            plan = self.invoke()
+        self.assertEqual(plan["frames"], 141)
+        self.assertEqual([s["start_frame"] for s in plan["timeline"]], [0, 24, 45])
+        jobs = {job["id"]: job for job in plan["jobs"]}
+        self.assertEqual(jobs["ride-video"]["options"]["duration"], 4)
+        self.assertEqual(
+            jobs["change-cue"]["options"],
+            {"voice": "Sulafat", "style": "Close and calm. Stress teen."},
+        )
+
+    def test_invalid(self):
+        for change in [
+            {"id": "../bad"},
+            {"seconds": -1},
+            {"frames": 24},
+            {"in_frame": 1},
+            {"overlay": "ref.jpg"},
+            {"image": {"file": "../ref.jpg"}},
+            {"clip": "ref.jpg"},
+            {"image": {"provider": "other", "prompt": "x"}},
+            {"id": "exit"},
+            {"speech": {"text": "x", "at": 1}},
+        ]:
+            self.spec = brief()
+            self.spec["shots"][0].update(change)
+            with self.assertRaises(ValueError):
+                self.invoke()
+
+    def fixtures(self):
+        for tool in ("ffmpeg", "ffprobe"):
+            if (
+                not shutil.which(tool)
+                or subprocess.run([tool, "-version"], capture_output=True, check=False).returncode
+            ):
+                self.skipTest("Working FFmpeg and ffprobe required")
+        for source, opts, name in [
+            ("color=green:s=160x90", ["-frames:v", "1"], "ref.jpg"),
+            ("color=red:s=160x90:d=4", [], "clip.mp4"),
+            ("sine=d=0.4", [], "line.wav"),
+        ]:
+            movie.execute(
+                ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", source, *opts, str(self.root / name)]
+            )
+
+    def read_stem(self, result, name):
+        path = Path(result["audio"]) / f"{name}.wav"
+        raw = subprocess.check_output(
+            ["ffmpeg", "-v", "error", "-i", str(path), "-ac", "1", "-f", "f32le", "-"]
+        )
+        data = array("f", raw)
+        self.assertEqual(len(data), result["frames"] * 2000)
+        return data
+
+    def test_local_stems_qa_and_tail_frame(self):
+        self.fixtures()
+        self.spec["shots"] = [
+            {
+                "id": "view",
+                "clip": "clip.mp4",
+                "seconds": 2,
+                "speech": {"file": "line.wav", "at": 0.3},
+            }
+        ]
+        self.spec["stems"] = True
+        self.spec["output_resolution"] = "360p"
+        self.spec.pop("music")
+        result = self.invoke("run")
+        self.assertEqual(result["seconds"], 2)
+        self.assertTrue(Path(result["output"]).is_file())
+        self.assertTrue(any(self.read_stem(result, "dialogue")))
+
+        qa_out = self.root / "qa.jpg"
+        package.build_qa_sheet(Path(result["output"]), qa_out, cols=2, rows=2, thumb_width=160)
+        self.assertTrue(qa_out.is_file() and qa_out.stat().st_size > 500)
+
+        tail_out = self.root / "tail.jpg"
+        extract_last_frame.extract_last_frame(Path(result["output"]), tail_out)
+        self.assertTrue(tail_out.is_file() and tail_out.stat().st_size > 1000)
+
+    def test_generation_and_resume_standalone(self):
+        self.fixtures()
+        self.spec["shots"][0] = {
+            "id": "open",
+            "seconds": 1,
+            "image": {"provider": "nano", "prompt": "Station"},
+        }
+        calls = []
+        balances = iter([100, 100, 94, 94, 94, 94, 94, 88])
+        real = movie.execute
+
+        def fake(cmd, **kwargs):
+            if "--help" in cmd and "video" in cmd:
+                return "--max-credits --out-file --project --profile --duration --ref"
+            if "--help" in cmd or "--check" in cmd or cmd[0] in ("ffmpeg", "ffprobe"):
+                return real(cmd, **kwargs)
+            if "credits" in cmd:
+                return json.dumps({"credits": next(balances), "profile": "fixture", "authenticated": True})
+            if "models" in cmd:
+                return json.dumps({"video": {"models": [{"aliases": ["omni-1.2-flash"], "durations": [4]}]}})
+            calls.append(cmd)
+            if "video" in cmd:
+                path = Path(cmd[cmd.index("--out-file") + 1])
+                if len(calls) == 5:
+                    raise ValueError("interrupted")
+                shutil.copyfile(self.root / "clip.mp4", path)
+                return json.dumps({"succeeded": True, "media_id": "test", "quoted_credits": 7})
+            path = Path(cmd[cmd.index("-o") + 1])
+            shutil.copyfile(self.root / ("line.wav" if path.suffix == ".wav" else "ref.jpg"), path)
+            return ""
+
+        with (
+            patch.object(movie, "__file__", str(self.manifest)),
+            patch.object(movie, "execute", side_effect=fake),
+            patch.dict(os.environ, {"GEMINI_API_KEY": "fixture-only"}),
+        ):
+            with self.assertRaisesRegex(ValueError, "interrupted"):
+                self.invoke("run", "--generate")
+            result = self.invoke("run", "--generate", "--retry", "exit-video")
+            self.assertEqual(result["actual_total"], 12)
+            self.assertEqual(result["this_run"]["actual_total"], 6)
+            self.assertTrue(all(j["action"] == "reuse" for j in self.invoke()["jobs"]))
+
+    def test_review_workbenches_all_five_stages(self):
+        example_proj = REPO / "examples/lvyinv-90s/project.json"
+        for stage in review.STAGES:
+            out_html = self.root / f"review_{stage}.html"
+            review.render_review_html(example_proj, stage, out_html)
+            text = out_html.read_text(encoding="utf-8")
+            self.assertIn("一键复制审阅反馈", text)
+            self.assertIn(f'"{stage}"', text)
+            self.assertIn("绿衣女", text)
+            self.assertNotRegex(text, r"[\w.+-]+@[\w-]+\.[\w.-]+")
+            self.assertNotIn("/Users/", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
