@@ -5,6 +5,7 @@ __pycache__/
 .venv/
 *.build/
 work/
+films/
 output/
 review/
 node_modules/

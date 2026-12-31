@@ -1,147 +1,141 @@
-<p align="left">
-  <img src="logo.png" alt="Cinemist 烟影 Logo" width="76" />
+<p align="center"><img src="logo.png" width="128" alt="Cinemist logo" /></p>
+<h1 align="center">Cinemist（烟影）</h1>
+
+<p align="center">Cine（电影）+ Mist（山岚雾气）—— 双模式 AI 电影短片导演工作流、多期剧目放映厅与 DI 审片室。</p>
+
+<p align="center">
+  <a href="https://cinemist.hexly.ai">站点</a> ·
+  <a href="docs/README.en.md">English</a>
 </p>
 
-# Cinemist（烟影）· Movie Maker
+## 这是什么
 
-> **Cinemist（烟影）= Cine（电影）+ Mist（山岚雾气）** —— 从一句故事创意到 1080p24 套底高清母版、院线级 3:4 竖版海报、4×4 全片质检联系表与无损音频分轨。原生内置 **「自动一步出片」** 与 **「半自动轻量 Vite 多期放映厅 + DI 审片室」** 双工作流，每期仅凭一个独立 `project.json` 与自包含资源目录动态渲染，内置 JSON 与媒体完整性校验脚本，兼容 Google Flow（`gflow-cli`）与 Gemini API 双后端。
+Cinemist（烟影）是一套面向 AI 电影短片创作的端到端制片工具集与动态 DI 审片控制台。它把「故事立项 → 逐镜分镜与关键帧 → 视觉定调 → 角色音色试听 → 每日样片拍摄 → 24fps 精剪混录与院线级 3:4 海报 → 母版交付」沉淀为可复现的 JSON 驱动流程，同时支持 **自动一步出片** 与 **半自动六工序审片** 两种模式。
 
-![《绿衣女》90 秒 12 镜无对白东方志怪短片实测成片剧照：暖烛白宣纸「谢」字、翠绿小蜂振翅穿窗飞向冷月古刹](assets/showcase_lvyinv.jpg)
+每期短片完全隔离在独立的目录中，仅凭一份 `project.json` 与本地素材即可由轻量的 Vite 7 + TypeScript（MVVM）审片室动态渲染，无需为每期手写静态 HTML；成片还可通过锁定版 `cf` CLI 一键分类发布到 Cloudflare Workers + D1 + R2。本仓库不包含任何个人账号、密钥或私有媒体原片，所有生成模型认证均由用户本机环境变量或 CLI 会话独立管理。
 
-*实测成片剧照：全流程使用本 Skill 制作的 90 秒 12 镜无对白纯视听短片《绿衣女》（取材自《聊斋志异》）——Nano Banana 3 锁死角色/场景与宣纸「谢」字首尾帧 + GPT Image 院线级 3:4 海报 + Omni 1.2 Flash 多参考与双帧插值拍摄 + Lyria 4 极简古琴洞箫真配乐 + 24fps 精剪母带。脱敏分镜与 Schema v1.0 模板见 [`examples/lvyinv-90s/`](examples/lvyinv-90s/)。*
+![《绿衣女》90 秒 12 镜无对白短片实测成片剧照：暖烛白宣纸「谢」字、翠绿小蜂振翅穿窗飞向冷月古刹](assets/showcase_lvyinv.jpg)
 
----
+打开放映厅即可浏览已成片剧目海报与技术规格，点击任意海报进入该期六道工序 DI 审片室逐镜审看并导出 Markdown 修改单。
 
-## 核心特性
+## 功能
 
-### 1. 多期剧目放映厅 + 轻量 Vite 动态 DI 审片室（单 JSON 驱动，零重复 HTML）
+- **多期剧目放映厅（Repertoire Hall）**：自动扫描片库目录下独立的 `<issue>/project.json`，以 3:4 院线级竖版海报展映各期短片，一屏汇总期号、日期、状态、片长、画幅帧率、色彩脚本、使用模型与制片台账，支持剧目展映 / 海报墙切换、状态筛选与检索。
+- **六大影视制片工序审片室（`studio/`）**：
+  - **01 剧作与分镜（`PRE-PROD // STORYBOARD`）**：先锁定文字分镜与核心道具物理规格（`hero_props[]`），确认后逐镜生成 16:9 Keyframe，支持分镜监看台 / 图文分镜墙 / 分镜表原地编辑与修改单导出。
+  - **02 视觉定调（`ART // LOOKDEV`）**：三栏 DI 监看台检视角色三视图与场景空景母图，内置 `2.39:1` 宽银幕与三分法光学辅助线、全屏灯箱及图墙全览。
+  - **03 角色音色（`AUDIO // VOICE CASTING`）**：选配角色声线与跨镜 `voice_lock`，试听 WAV 样条并完成中文多音字排雷；无对白纯视听期数自动标记「免配」。
+  - **04 每日样片（`PROD // DAILIES`）**：比例光学时间轴连续串播、SMPTE 时码显示、Keyframe 与定妆母图对照，支持 `↑/↓` 切镜、`←/→` 逐秒/逐帧步进与剪点微调。
+  - **05 精剪与混录（`POST // FINE CUT & MIX`）**：24fps 精剪合版监看、48 kHz 无损分轨互斥独奏（`mix / dialogue / score / foley`）、院线海报与 4×4 抽帧质检表核验。
+  - **06 母版交付（`DI // MASTERING`）**：套底母版终审、EBU R128 响度与帧率规格核验、制片积分台账与归档签核。
+- **多模型编排与预算核算（`scripts/movie.py`）**：离线编译帧级时间线与任务图，支持多参考 `r2v`、首尾双帧插值、断点续跑与 Flow 积分账本；兼容 Google Flow（`gflow-cli`）与 Gemini API（Nano Banana 3 / Omni 1.2 Flash / Veo 3.1 Lite / Lyria 4 / Gemini 3.8 Flash TTS）及 GPT Image 院线海报。
+- **强隔离校验与脚手架（`init_issue.py` / `validate_issue.py`）**：一键建档顺延期号与隔离目录，自动校验 `project.json` Schema v1.0、资产交叉引用、目录防越界、`ffprobe` 音视频/海报可读性与隐私防泄漏。
+- **Cloudflare R2 + D1 + Workers 分类发布（`publish_cf.py`）**：自动按 `project.json` 分拣四类资产——重媒体与多规格 WebP 缩略图（`w320` / `w720` / `w960`）SHA-256 增量传 R2；多期目录与详情参数化 upsert 进 D1；前端 SPA 与只读 `/api/*`（写入一律 `405`）部署到 Workers；支持 `--only-mastered` 自动跳过制作中期数，本地过程脚本与无损原轨自动排除。
 
-告别“每做一期手写一套长得差不多但又不完全一样的 HTML”。`movie-maker` 内置基于 **Bun + Vite 7 + TypeScript（MVVM 架构，产物 ~26 KB gzip）** 的满屏自适应 **DI 放映厅与审片控制台（`studio/`）**，同时支持本地实时热更新审片与 **Cloudflare Workers + D1 + R2 一键手动发布**：
+## 使用
 
-- **外层「剧目放映厅」（Multi-Issue Repertoire Hall）**：自动扫描片库目录下所有独立的 `<issue>/project.json`，以 **3:4 院线级竖版海报** 展映每一期短片，一屏展示期号、制片日期、状态、片长、分辨率、帧率、响度、色彩脚本、使用模型与台账，支持「剧目展映 / 海报墙」切换、状态筛选与检索；**点击海报即可进入当期全流程 DI 审片室**。
-- **单期独立隔离 + 实时热更新（HMR）**：每一期资源严格隔离在自己的目录（`assets/`、`clips/`、`audio/`、`output/`），服务端按 `/media/<issueId>/*` 独立流式传输（支持 HTTP `Range` 拖动无卡顿），磁盘更新 `project.json` 或新素材时网页自动热刷新。
-- **影视行业六大制片工序**：
-  1. **01 剧作与分镜（`PRE-PROD // STORYBOARD`）**：先文字分镜确认、再逐镜生图作为 16:9 Keyframe；满屏三栏「分镜监看台」（可切图文分镜墙/分镜表），原地编辑并一键导出修改单。
-  2. **02 视觉定调（`ART // LOOKDEV`）**：满屏三栏 DI 监看台核验角色三视图、场景概念与关键帧，内置 `2.39:1` 宽银幕/三分法光学辅助线、全屏灯箱与图墙全览。
-  3. **03 角色音色（`AUDIO // VOICE CASTING`）**：为每位角色与旁白选配声线、试听 WAV 样条、核查多音字排雷并锁定跨镜 `voice_lock`（无对白纯视听期数自动标「免配」并跳过）。
-  4. **04 每日样片（`PROD // DAILIES`）**：比例光学时间轴连续串播 + SMPTE 时码 + Keyframe 与定妆母图对照，支持 `↑/↓` 切镜、`←/→` 逐秒/逐帧步进与剪点微调。
-  5. **05 精剪与混录（`POST // FINE CUT & MIX`）**：24fps 精剪合版监看 + 无损分轨互斥独奏监听（`mix / dialogue / score / foley`）+ 院线海报与 4×4 抽帧检视。
-  6. **06 母版交付（`DI // MASTERING`）**：套底母版终审、广播级 EBU R128 响度与帧率质检、制片台账与发行归档签核。
-- **严格校验脚本（`scripts/validate_issue.py`）**：一键校验单期或整个多期片库的 `project.json` Schema v1.0、资产交叉引用、目录隔离防越界、`ffprobe` 音视频/3:4 海报解码完整性与隐私防泄漏。
-- **Cloudflare R2 + D1 + Workers 手动发布（`scripts/publish_cf.py`）**：经锁定版 `cf` CLI 自动按 `project.json` 分类——重媒体与多规格响应式 WebP 缩略图增量传 R2（SHA-256 去重 + CDN `?v=` 版本戳）、多期目录与分镜元数据同步写入 D1（支持 `--only-mastered` 仅发布已成片期数、自动跳过制作中期数）、纯 SPA + 只读 `/api/*` 部署至 Workers Static Assets，`production/` 与无损母版等中间产物自动留在本地不上传。
+可直接访问公开线上展映站点：[cinemist.hexly.ai](https://cinemist.hexly.ai)（公开只读展映，访问者可在浏览器本地试用审片与复制 Markdown 修改单，不会写入远端数据库）。
 
-### 2. 工业级电影制作方法论
-
-- **角色、场景与核心道具强锁**：角色三视图 + 跨场换装多状态派生 + 空景美术母图 + **核心道具物理规格锁（`hero_props[]` 固定视觉中心道具的尺寸/样式/摆位）** + 零脏参考图铁律，跨景别切镜不换脸、不串场、不变形。
-- **切镜独立 Keyframe 与精准控场**：每次镜头切换各自独立设计专属 16:9 Keyframe（不拿前镜尾帧硬衔接新机位导致错位）；多参考 `r2v` 锁死双人同框与房间布局；同一锁定机位内的精细形变/写字再用首尾双帧插值（`--initial-frame` + `--end-frame`）。
-- **声音设计为核心**：视频生成强制禁 BGM、只留真实环境拟音；**Lyria 4** 按情绪曲线谱写整轨真器乐；**Gemini 3.8 Flash TTS** 或原生口型配音（内置中文高危多音字排雷）；24fps 帧级剪辑与 48 kHz 五分轨无损混音。
-- **院线级 3:4 海报**：按真实院线关键帧海报标准专门绘制（保留原图 PNG 并导出 `1200×1600` 发行版 JPEG），拒绝单帧粗暴叠字。
-
----
-
-## 支持的模型与后端
-
-本仓库不含任何个人账号配置或密钥，所有认证均通过用户本机环境变量或 CLI 会话独立管理。
-
-| 能力 | 推荐模型 | 接入后端 | 关键规格 |
-|---|---|---|---|
-| 角色三视图 / 场景母图 / 关键帧 | `Nano Banana 3`（`nano3` / `gemini-nano-banana-3`）、`Nano Banana 2.1` | Google Flow（`gflow-cli`）或 Gemini API | 最高 2K 原生出图，支持多参考图 `i2i` 派生 |
-| 院线级 3:4 竖版海报 | `GPT Image` 或 `Nano Banana 3` | 本地图像插件或 Gemini API | `1536×2048` 3:4 竖版关键帧艺术海报 + 发行版 JPEG |
-| 音画同出视频 / 多参考 / 首尾帧 | `Gemini Omni 1.2 Flash`（`omni-1.2-flash`） | Google Flow（`gflow-cli`）或 Gemini API | `3–15s`、多参考 `r2v` 最多 7 图、双帧插值 ≤10s、支持 `extend` |
-| 轻量连续镜头视频 | `Veo 3.1 Lite`（`veo-lite`） | Google Flow（`gflow-cli`） | `4 / 6 / 8s`、最多 3 参考图、支持 `chain` |
-| 电影原声配乐 | `Lyria 4`（`lyria-4`） | Gemini API（`GEMINI_API_KEY`） | 48 kHz 立体声无损 WAV / MP3 |
-| 多语种角色配音 / 旁白 | `Gemini 3.8 Flash TTS`（`gemini-3.8-flash-tts`） | Gemini API（`GEMINI_API_KEY`） | 固定角色声线 + 逐句表演意图提示 |
-
----
-
-## 快速安装与使用
-
-### 环境要求
-
-- Python `3.11+`、`ffmpeg` 与 `ffprobe`
-- [Bun](https://bun.sh/) `1.5+`（用于运行轻量 Vite 多期放映厅与 DI 审片室 `studio/`）
-- 按需配置 `gflow-cli` 或 `GEMINI_API_KEY`
-
-### 常用命令
+在本地创建并审阅自己的短片片库：
 
 ```bash
-# 1. 新建独立一期（自动编号 + Schema v1.0 模板 + 隔离目录）并校验整个片库
+# 1. 新建独立一期（自动编号 + Schema v1.0 模板 + 隔离目录）
 python3.11 -B scripts/init_issue.py /path/to/films --slug snow-bridge --title "雪桥"
-python3.11 -B scripts/validate_issue.py /path/to/films
-python3.11 -B scripts/validate_issue.py examples/lvyinv-90s --skip-media
 
-# 2. 安装并启动轻量 Vite 多期剧目放映厅 + DI 审片室（自动打开 Chrome）
-cd studio && bun install && cd ..
+# 2. 校验单期或整个多期片库（包含示例脱敏模板）
+python3.11 -B scripts/validate_issue.py examples/lvyinv-90s --skip-media
+python3.11 -B scripts/validate_issue.py /path/to/films
+
+# 3. 启动本地多期剧目放映厅与 DI 审片室（热更新 + HTTP Range 视频流）
 python3.11 -B scripts/review.py /path/to/films --open
 
-# 3. 编排器：离线规划时间线与预算 → 本地合成 → 提交待生成任务
+# 4. 离线规划编排清单并提交生成任务
 python3.11 -B scripts/movie.py plan /path/to/film.json
-python3.11 -B scripts/movie.py run  /path/to/film.json --generate
+python3.11 -B scripts/movie.py run /path/to/film.json --generate
+```
 
-# 4. 手动发布到 Cloudflare R2 + D1 + Workers（先 dry-run 预演，确认后去掉 --dry-run 发布）
+如需手动发布自建片库至 Cloudflare（默认先跑 `--dry-run` 预演，确认后再正式写入）：
+
+```bash
 python3.11 -B scripts/publish_cf.py /path/to/films --dry-run \
-  --bucket <r2-bucket> --cdn-base https://<cdn-domain> --d1-id <d1-uuid> --domain <studio-domain>
-
-# 5. 运行自动化测试（Python 编排器/校验器/发布分类器 + Bun 放映厅/审片室 + cf 类型检查）
-python3.11 -m unittest discover -s tests -p 'test_*.py'
-bun --cwd studio test && bun --cwd studio run check
+  --bucket <r2-bucket> --cdn-base https://<cdn-domain> \
+  --d1-id <d1-uuid> --domain <studio-domain> --only-mastered
 ```
 
----
+## 开发
 
-## 目录结构
+运行与开发环境要求：
 
-```text
-movie-maker/
-├── logo.png                      # Cinemist（烟影）品牌主视觉 Logo（1024×1024 透明底 PNG）
-├── SKILL.md                      # 双模式、多期隔离契约与动态 DI 审片室核心规范
-├── README.md                     # 中文项目说明与实测剧照展示
-├── LICENSE                       # MIT License
-├── assets/
-│   └── showcase_lvyinv.jpg       # 《绿衣女》1080p24 实测成片剧照
-├── studio/                       # 轻量 Vite 7 + TypeScript (MVVM) 多期放映厅与 DI 审片室
-│   ├── cloudflare.config.ts      # cf CLI Worker 配置（Static Assets / D1 / Observability）
-│   ├── migrations/0001_init.sql  # Cloudflare D1 多期剧目数据库表结构与索引
-│   ├── worker/index.ts           # Cloudflare Worker 入口（D1 驱动 /api/* + ASSETS）
-│   ├── server/filmPlugin.ts      # 本地开发多期扫描、分期隔离 Range 媒体流与 HMR 热监听
-│   ├── src/model/                # 六大影视工序定义、Schema 类型与签核持久化
-│   ├── src/viewmodel/            # 放映厅大厅 + 审片室状态机与修改单导出
-│   ├── src/view/                 # 剧目放映厅（Lobby）+ 六大工序审片视图
-│   ├── src/styles/               # WE3-GRID 暗房/工程蓝图双主题与满屏响应式样式
-│   └── tests/studio.test.ts      # Bun 单元测试
-├── references/
-│   ├── generation-commands.md    # 全链路生成命令手册（Flow / Gemini API / 院线海报 / 质检）
-│   ├── cloudflare-publish.md     # Cloudflare R2 + D1 + Workers 手动发布与自动分类规范
-│   ├── workflow-modes.md         # 多期目录隔离规范、project.json Schema v1.0 与审片协议
-│   ├── direction.md              # 导演叙事、分镜表、多状态角色锁脸与防漂移铁律
-│   ├── sound.md                  # 角色声线卡、Lyria 4 配乐、多音字排雷与五分轨混音
-│   ├── manifest.md               # film.json 编排格式规范
-│   ├── screens-and-covers.md     # 屏幕替换、字幕图层、院线海报与尾卡规范
-│   └── post.md                   # 精剪、升清、EBU R128 验收与工程归档
-├── scripts/
-│   ├── init_issue.py             # 新建独立期数脚手架（自动期号、隔离目录与 Schema v1.0 模板）
-│   ├── validate_issue.py         # 单期/多期 JSON 结构、目录隔离、ffprobe 媒体与隐私校验脚本
-│   ├── review.py                 # Vite 多期剧目放映厅与 DI 审片室启动器
-│   ├── publish_cf.py             # Cloudflare R2/D1/Worker 自动分类、增量同步与 cf CLI 发布脚本
-│   ├── movie.py                  # 主编排器（plan / run / --generate / --retry / 积分账本）
-│   ├── plan.py                   # 离线清单校验与帧级时间线编译器
-│   ├── media.py                  # FFmpeg 24fps 帧级合成、透明叠层与 5 分轨导出引擎
-│   ├── gemini_media.py           # 零依赖直连 Gemini API 助手（Nano Banana 3 / TTS / Lyria 4）
-│   ├── package.py                # 4×4 QA 联系表与封面打包工具
-│   └── extract_last_frame.py     # 跨镜接力尾帧提取器
-├── examples/
-│   └── lvyinv-90s/               # 脱敏版《绿衣女》Schema v1.0 分镜与 project.json 示例
-└── tests/
-    └── test_movie.py             # 编排器、多期校验器与审片室自动化测试
+- Python `3.11+`、`ffmpeg`、`ffprobe`（生成 WebP 缩略图建议安装 `cwebp`）
+- [Bun](https://bun.sh/) `1.5+`（`studio/package.json` 锁定版本为 `bun@1.5.0`）
+- 按需配置本机 `gflow-cli` 会话、`GEMINI_API_KEY` 与 Cloudflare `cf` CLI 认证
+
+初始化并启动本地审片室：
+
+```bash
+git clone https://github.com/nocoo/cinemist.git
+cd cinemist
+cd studio && bun install --frozen-lockfile && cd ..
+
+# 指向本地片库目录启动 Vite 7 审片室（暗房 / 工程蓝图双主题，支持 HMR）
+MOVIE_LIBRARY=/path/to/films bun --cwd studio run dev
 ```
 
----
+常用 `studio/` 构建与 Cloudflare 命令：
 
-## 参考与致谢
+```bash
+bun --cwd studio run check         # 格式检查 + Lint（零警告）+ 前端与 Worker 双套类型检查
+bun --cwd studio run build         # 构建前端静态资源
+bun --cwd studio run cf:types      # 生成 Cloudflare Workers 环境类型声明
+bun --cwd studio run cf:build      # 构建 Build Output v1 生产产物
+bun --cwd studio run cf:deploy:dry # 预演 Worker 部署（零远端写入）
+```
 
-- **X 实战长文**：[@DDJCXX](https://x.com/DDJCXX/status/2138123396580041179) — *《0旁白、零换脸、零外包！我用Google Flow+Omni拍出电影级《文天祥》，开源成Skill直接抄》*
-- **MIT 开源参考项目**：[`history-epic-cinema-studio`](https://github.com/10291124jcjc-dotcom/history-epic-cinema-studio)
+主要目录结构：
 
-## License
+| 目录 | 说明 |
+| --- | --- |
+| `studio/` | Vite 7 + TypeScript（MVVM）多期放映厅、DI 审片室与 Cloudflare Worker / D1 迁移 |
+| `scripts/` | 编排器（`movie.py`）、校验器（`validate_issue.py`）、建档、审片启动与 Cloudflare 发布脚本 |
+| `references/` | 导演、声音、海报、精剪、生成命令、双模式 Schema 与 Cloudflare 发布规范 |
+| `examples/` | 脱敏版《绿衣女》Schema v1.0 分镜与 `project.json` 参考模板 |
+| `tests/` | Python 编排器、多期校验器与 Cloudflare 分类发布单测 |
 
-[MIT License](LICENSE)
+## 测试
+
+自动化测试全部离线或使用临时目录隔离运行，不接触真实 Cloudflare 资源或外部计费接口：
+
+| 层次 | 命令 | 覆盖范围 |
+| --- | --- | --- |
+| Python 单测 | `python3.11 -B -m unittest discover -s tests -p 'test_*.py' -v` | 编排时间线、r2v/双帧约束、本地合成与 5 分轨、多期隔离校验、Cloudflare 四类分拣与 `only_mastered` 过滤 |
+| Studio 单测 | `bun --cwd studio test` | 多期目录发现、跨期越界拦截、路由解析、专业制片术语与 Markdown 修改单导出 |
+| Studio 静态检查 | `bun --cwd studio run check` | `bun fmt --check`、`bun lint --max-warnings=0`、前端与 Worker 双套 TypeScript 类型检查 |
+
+## 技术栈
+
+| 部分 | 技术与职责 |
+| --- | --- |
+| 前端审片室 | Vite 7、TypeScript（MVVM）、原生 CSS（WE3-GRID 暗房 / 工程蓝图双主题与满屏响应式） |
+| 边缘服务与存储 | Cloudflare Workers（Static Assets + 只读 `/api/*`）、D1（SQLite 多期索引）、R2（重媒体与 WebP 缩略图 CDN） |
+| 工具链与部署 | Bun 1.5+、锁定版 Cloudflare `cf` CLI（`1.4.0`）、`@cloudflare/vite-plugin` |
+| 制片与音视频管线 | Python 3.11+、`ffmpeg` / `ffprobe`、`cwebp`、Google Flow（`gflow-cli`）、Gemini API |
+
+## 文档
+
+- [双模式导演工作流与六工序协议（SKILL.md）](SKILL.md)
+- [多期目录隔离与 Schema v1.0 规范](references/workflow-modes.md)
+- [全链路生成命令手册](references/generation-commands.md)
+- [Cloudflare R2 + D1 + Workers 手动发布指南](references/cloudflare-publish.md)
+- [导演叙事、分镜与角色锁脸铁律](references/direction.md)
+- [角色声线、Lyria 4 配乐与五分轨混音](references/sound.md)
+- [屏幕替换、院线海报与尾卡规范](references/screens-and-covers.md)
+- [精剪、升清与母版交付验收](references/post.md)
+- [编排清单格式规范（film.json）](references/manifest.md)
+- [脱敏分镜示例（《绿衣女》90 秒）](examples/lvyinv-90s/project.json)
+- [故障复盘（Retrospective.md）](Retrospective.md)
+
+参考与致谢：[@DDJCXX 的 Google Flow + Omni 短片实战分享](https://x.com/DDJCXX/status/2138123396580041179) 与 MIT 开源项目 [`history-epic-cinema-studio`](https://github.com/10291124jcjc-dotcom/history-epic-cinema-studio)。
+
+## 许可证
+
+本项目基于 [MIT License](LICENSE) 开源。
