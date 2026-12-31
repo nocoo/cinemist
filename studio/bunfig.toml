@@ -1,0 +1,12 @@
+[fmt]
+ignorePatterns = ["bun.lock", "dist/**"]
+
+[lint]
+typeAware = false
+
+[lint.rules]
+"bun:test/no-focused-tests" = "error"
+"bun:test/no-disabled-tests" = "error"
+
+[test]
+coverageSkipTestFiles = true

@@ -1,0 +1,206 @@
+import { PHASE_MAP, PHASES, type PhaseKey } from "../model/phases";
+import type { ScreeningRoomViewModel } from "../viewmodel/screeningRoomVM";
+import { renderDailiesView } from "./dailiesView";
+import { esc, ICONS } from "./html";
+import { renderLookdevView } from "./lookdevView";
+import { renderMasteringView } from "./masteringView";
+import { renderMixingView } from "./mixingView";
+import { renderScriptView } from "./scriptView";
+
+export function renderConduitItems(vm: ScreeningRoomViewModel): string {
+  const availability = vm.envelope?.availability;
+  return PHASES.map((phase) => {
+    const avail = availability ? availability[phase.key] : true;
+    const isActive = vm.activePhase === phase.key;
+    const prog = vm.getPhaseProgress(phase.key);
+    const isDone = prog.total > 0 && prog.done >= prog.total && !isActive;
+    const cls = [
+      "conduit-step",
+      isActive ? "active" : "",
+      !avail ? "locked" : "",
+      isDone ? "done" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const badge = !avail
+      ? "待建"
+      : prog.done > 0
+        ? `${prog.done}/${prog.total}`
+        : isActive
+          ? "LIVE"
+          : `${prog.total}`;
+    return `<button class="${cls}" type="button" data-action="set-phase" data-phase="${phase.key}" ${!avail ? "disabled" : ""} title="${esc(phase.title)}">
+      <span class="conduit-num">${phase.index}</span>
+      <span class="conduit-lbl">${esc(phase.shortLabel)}</span>
+      <span class="conduit-badge mono">${badge}</span>
+    </button>`;
+  }).join("");
+}
+
+export function renderSyncBadge(vm: ScreeningRoomViewModel): string {
+  if (vm.syncState === "loading") {
+    return `<span class="live-dot pulse"></span><b>LOADING</b>`;
+  }
+  if (vm.syncState === "error") {
+    return `<span class="live-dot err"></span><b>DISCONNECTED</b>`;
+  }
+  if (vm.syncState === "updated") {
+    return `<span class="live-dot ok"></span><b>LIVE SYNC · 已热更新</b>`;
+  }
+  return `<span class="live-dot"></span><b>DI SCREENING CONSOLE · LIVE</b>`;
+}
+
+export function renderKbdHint(phase: PhaseKey): string {
+  if (phase === "script") {
+    return `直接点击单元格改写分镜 · 改完点击右侧「复制本阶段修改单」`;
+  }
+  if (phase === "lookdev") {
+    return `<span class="kbd">←</span><span class="kbd">→</span> 切图 · <span class="kbd">G</span> 辅助线 · <span class="kbd">F</span> 灯箱 · <span class="kbd">1-4</span> 签核`;
+  }
+  if (phase === "dailies") {
+    return `<span class="kbd">Space</span> 播停 · <span class="kbd">←</span><span class="kbd">→</span> 切镜 · <span class="kbd">G</span> 辅助线 · <span class="kbd">1-4</span> 签核`;
+  }
+  return `<span class="kbd">Space</span> 播停 · <span class="kbd">G</span> 2.39:1 辅助线 · 点击分轨自动互斥独奏`;
+}
+
+export function renderActiveStage(vm: ScreeningRoomViewModel): string {
+  switch (vm.activePhase) {
+    case "script":
+      return renderScriptView(vm);
+    case "lookdev":
+      return renderLookdevView(vm);
+    case "dailies":
+      return renderDailiesView(vm);
+    case "mixing":
+      return renderMixingView(vm);
+    case "mastering":
+      return renderMasteringView(vm);
+  }
+}
+
+export function renderAppShell(vm: ScreeningRoomViewModel): string {
+  if (vm.syncState === "error" && !vm.envelope) {
+    return `<div class="fatal-shell">
+      <div class="fatal-box corners">
+        <div class="cell-head"><span>DI CONSOLE // CONNECTION ERROR</span><code class="mono">API/PROJECT</code></div>
+        <h1>无法加载影片工程配置</h1>
+        <p class="mono muted">${esc(vm.errorMessage)}</p>
+        <button class="btn btn-signal" type="button" data-action="refresh">${ICONS.refresh} 重新加载片源</button>
+      </div>
+    </div>`;
+  }
+
+  if (!vm.envelope) {
+    return `<div class="fatal-shell">
+      <div class="fatal-box">
+        <div class="cell-head"><span>DI SCREENING CONSOLE</span><code class="mono">BOOTING</code></div>
+        <p class="mono muted">正在动态加载影片工程与资产清单...</p>
+      </div>
+    </div>`;
+  }
+
+  const { project, projectDirName } = vm.envelope;
+  const def = PHASE_MAP[vm.activePhase];
+  const prog = vm.getPhaseProgress(vm.activePhase);
+  const prevPhase = vm.getAdjacentPhase(-1);
+  const nextPhase = vm.getAdjacentPhase(1);
+  const modelText = Object.values(project.models ?? {})
+    .filter(Boolean)
+    .map((m) => String(m).replace(/\s*\([^)]*\)/g, ""))
+    .join(" · ");
+  const hasDirNote = Boolean(
+    vm.getPhaseState(vm.activePhase).directorNote.trim(),
+  );
+  const swatches = (project.palette ?? [])
+    .map(
+      (c) =>
+        `<span class="tele-swatch" style="background:${esc(c.hex)}" title="${esc(c.name)} ${esc(c.hex)}"></span>`,
+    )
+    .join("");
+
+  return `<header class="console-top">
+    <div class="telemetry-strip mono">
+      <div class="tele-group">
+        <span class="tele-item" id="teleSync">${renderSyncBadge(vm)}</span>
+        <span class="tele-sep"></span>
+        <span class="tele-item">PROJECT: <b>${esc(projectDirName)}</b></span>
+        <span class="tele-item hide-md">FORMAT: <b>${esc(project.aspect || "16:9")} · 24.000 FPS · ${esc(project.duration_target || "—")}</b></span>
+        ${swatches ? `<span class="tele-item hide-lg">${swatches}</span>` : ""}
+      </div>
+      <div class="tele-group">
+        <span class="tele-item" id="teleProgress">SIGN-OFF: <b>${prog.done}/${prog.total}</b></span>
+        ${modelText ? `<span class="tele-item hide-xl" title="${esc(modelText)}">ENGINE: <b class="tele-trunc">${esc(modelText)}</b></span>` : ""}
+        <button class="tele-btn" type="button" data-action="refresh" title="从磁盘重新读取 project.json 与最新素材">${ICONS.refresh} 刷新片源</button>
+        <button class="tele-btn" id="themeToggleBtn" type="button" data-action="toggle-theme">${ICONS.sunMoon} ${vm.theme === "dark" ? "暗房模式" : "工程蓝图"}</button>
+      </div>
+    </div>
+
+    <div class="nav-bar">
+      <div class="brand-block">
+        <div class="stage-index"><span id="headerIndex">${def.index}</span></div>
+        <div class="brand-text">
+          <div class="film-title-row">
+            <h1 class="film-title">《${esc(project.title || "未命名影片")}》</h1>
+            <span class="stage-title-text" id="headerStageTitle">${esc(def.title)}</span>
+            <span class="stage-code mono hide-lg" id="headerStageCode">${esc(def.code)}</span>
+          </div>
+          <div class="stage-sub" id="headerStageSub">${esc(def.subtitle)}</div>
+        </div>
+      </div>
+      <nav class="conduit" id="conduitNav" aria-label="影视制片审片工序">${renderConduitItems(vm)}</nav>
+    </div>
+  </header>
+
+  <main class="stage-root" id="stageRoot">${renderActiveStage(vm)}</main>
+
+  <section class="director-drawer${vm.directorNoteOpen ? " open" : ""}" id="directorDrawer" aria-label="导演审片总批注">
+    <div class="drawer-inner">
+      <div class="cell-head">
+        <span>DIRECTOR'S SCREENING NOTES // ${esc(def.index)} ${esc(def.shortLabel)} · 导演审片总批注</span>
+        <button class="btn-mini" type="button" data-action="toggle-director-note">收起</button>
+      </div>
+      <textarea class="note-box" id="directorNoteInput" rows="3" placeholder="记录本阶段的整体节奏、光色定调、混录平衡或放行推进指令（例如：除退回重拍镜头外全部签核通过，推进下一工序）...">${esc(vm.getPhaseState(vm.activePhase).directorNote)}</textarea>
+    </div>
+  </section>
+
+  <footer class="console-dock">
+    <div class="dock-left">
+      <button class="btn" id="prevPhaseBtn" type="button" data-action="step-phase" data-delta="-1" ${prevPhase ? "" : "disabled"}>
+        ${ICONS.chevronLeft}
+        <span id="prevPhaseLbl">${prevPhase ? `返回：${PHASE_MAP[prevPhase].index} ${PHASE_MAP[prevPhase].shortLabel}` : "已是首道工序"}</span>
+      </button>
+      <span class="kbd-hint mono" id="kbdHint">${renderKbdHint(vm.activePhase)}</span>
+    </div>
+    <div class="dock-right">
+      <button class="btn btn-ghost${hasDirNote ? " has-dot" : ""}" id="directorNoteBtn" type="button" data-action="toggle-director-note">
+        ${ICONS.note} 导演总批注
+      </button>
+      <button class="btn btn-ghost" type="button" data-action="approve-remaining">
+        ${ICONS.check} 未审项批量签核
+      </button>
+      <button class="btn" type="button" data-action="copy-full">
+        ${ICONS.copy} 导出全流程审片单
+      </button>
+      <button class="btn btn-signal" type="button" data-action="copy-phase">
+        ${ICONS.exportDoc} 复制本阶段修改单
+      </button>
+      <button class="btn" id="nextPhaseBtn" type="button" data-action="step-phase" data-delta="1" ${nextPhase ? "" : "disabled"}>
+        <span id="nextPhaseLbl">${nextPhase ? `推进至：${PHASE_MAP[nextPhase].index} ${PHASE_MAP[nextPhase].shortLabel}` : "已达终审母版"}</span>
+        ${ICONS.chevronRight}
+      </button>
+    </div>
+  </footer>
+
+  <div class="lightbox${vm.lightbox ? " open" : ""}" id="lightbox" role="dialog" aria-modal="true" aria-label="全屏光学灯箱">
+    <div class="lightbox-frame corners">
+      <img id="lbImg" src="${esc(vm.lightbox?.src || "")}" alt="${esc(vm.lightbox?.caption || "")}" />
+    </div>
+    <div class="lightbox-bar mono">
+      <span id="lbCap">${esc(vm.lightbox?.caption || "")}</span>
+      <span class="muted" id="lbMeta">${esc(vm.lightbox?.meta || "")}</span>
+      <button class="btn btn-ghost" type="button" data-action="close-lightbox">ESC 关闭灯箱</button>
+    </div>
+  </div>
+
+  <div class="toast${vm.toast ? ` show tone-${vm.toast.tone}` : ""}" id="toast" role="status" aria-live="polite">${esc(vm.toast?.message || "")}</div>`;
+}

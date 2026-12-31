@@ -1,6 +1,6 @@
 ---
 name: movie-maker
-description: 为剧情短片、历史志怪片、产品发布片和多镜头视频提供全流程 AI 导演、分镜设计、母图锁脸、视频拍摄、配音配乐、帧级剪辑与高清交付。原生支持「自动模式（一步出片）」与「半自动模式（5 关零依赖交互式 HTML 审片确认 + 一键复制修改反馈）」，兼容 Google Flow（gflow-cli）与 Gemini API 双后端。
+description: 为剧情短片、历史志怪片、产品发布片和多镜头视频提供全流程 AI 导演、分镜设计、视觉定调、样片拍摄、配音配乐、精剪混录与母版交付。原生支持「自动模式（一步出片）」与「半自动审片模式（轻量 Vite 动态 DI 审片室 · 五阶段影视工序实时同步 + 一键导出修改单）」，兼容 Google Flow（gflow-cli）与 Gemini API 双后端。
 ---
 
 # Movie Maker · 从故事到可重剪的电影级短片
@@ -11,26 +11,26 @@ description: 为剧情短片、历史志怪片、产品发布片和多镜头视�
 
 | 模式 | 适用场景 | 推进方式 |
 |---|---|---|
-| **半自动审片模式（`semi-auto`，精细创作默认推荐）** | 精品短片、商业片、需要逐场把控角色/构图/表演/节奏 | 严格按 **5 道交互式 HTML 审片关卡**推进；每完成一关调用 `scripts/review.py` 生成零依赖 HTML 工作台发给用户，用户逐镜审阅修改并点击 **「一键复制审阅反馈」** 贴回对话，Agent 按反馈精准修订后再进下一关 |
-| **自动模式（`auto`）** | 快速出样片、已有成熟分镜、用户明确要求一步到位 | Agent 自主推进故事分镜 → 母图目检 → 首镜试拍核算 → 分幕拍片与自动重抽 → 配乐混音 → 1080p 成片 + 3:4 封面 + QA 联系表一次交付 |
+| **半自动审片模式（`semi-auto`，精细创作默认推荐）** | 精品短片、商业片、需要逐场把控角色/构图/表演/节奏 | 启动轻量 **Vite 动态 DI 审片室（`studio/`）**，严格按 **影视制片五大工序**推进；磁盘 `project.json` 或新素材一更新，浏览器即自动热刷新；用户逐镜审阅修改并点击 **「复制本阶段修改单」** 贴回对话，Agent 按修改单精准返工后再推进下一工序 |
+| **自动模式（`auto`）** | 快速出样片、已有成熟分镜、用户明确要求一步到位 | Agent 自主推进剧作分镜 → 视觉定调目检 → 首镜试拍核算 → 分幕拍片与自动重抽 → 精剪混录 → 母版交付一次完成 |
 
-完整关卡协议、HTML 反馈解析规则与 `project.json` 格式见 [双模式与五关 HTML 审片工作台](references/workflow-modes.md)。
+完整审片室启动命令、热更新协议、修改单解析规则与 `project.json` 结构见 [双模式与动态 DI 审片控制台](references/workflow-modes.md)。
 
-### 半自动模式 5 道 HTML 审片关卡
+### 半自动模式 · 影视制片五大工序（轻量 Vite 动态站点）
 
 ```bash
-python3.11 -B scripts/review.py storyboard <project>/project.json -o <project>/review/01_storyboard.html
-python3.11 -B scripts/review.py keyframes  <project>/project.json -o <project>/review/02_keyframes.html
-python3.11 -B scripts/review.py clips      <project>/project.json -o <project>/review/03_clips.html
-python3.11 -B scripts/review.py cut        <project>/project.json -o <project>/review/04_roughcut.html
-python3.11 -B scripts/review.py delivery   <project>/project.json -o <project>/review/05_delivery.html
+# 首次安装轻量前端依赖（Bun 1.5+）
+cd studio && bun install
+
+# 启动动态 DI 审片控制台并在浏览器打开（修改 project.json 或增补素材自动热更新）
+python3.11 -B scripts/review.py /path/to/<project> --open
 ```
 
-1. **Stage 01 · 故事、剧本与分镜（`storyboard`）**：交付完整故事变化、色板锚点、角色/声线卡、配乐弧线与逐镜分镜表；用户在 HTML 内直接改时长、景别、运镜、画面、光影与音效后一键复制反馈。
-2. **Stage 02 · 母图与分镜定妆图（`keyframes`）**：先生成全部角色三视图（含换装多状态派生）、空景锚点图与关键帧母图，放入 HTML 灯箱逐张放大审核；标出需重绘项后仅重画问题图。
-3. **Stage 03 · 分镜动态样片（`clips`）**：先试拍第 1 镜验收并核算积分，再按幕（每幕 4–7 镜）串行拍摄并放入 HTML；支持顶部 **全片连续串播** 与逐镜播放、填写 `trim_start`/`trim_end` 与重抽意见，零返工浪费。
-4. **Stage 04 · 精剪、配乐与包装总审（`cut`）**：合并真配乐（Lyria 4）、环境拟音与人声，输出粗剪/1080p 成片、独立无损分轨试听、3:4 封面与 QA 联系表供总审微调。
-5. **Stage 05 · 高清母带与归档交付（`delivery`）**：锁定时间线完成高清升清、EBU R128 响度校验、零解码错误检查与归档交付台汇总。
+1. **01 剧作与分镜（`#script` · `PRE-PROD // STORYBOARD`）**：全屏展示故事梗概、色彩脚本（Color Script）、声音架构与分镜头脚本，支持「分镜墙 / 表格式分镜单」切换与原地编辑；签核定稿后一键复制修改单。
+2. **02 视觉定调（`#lookdev` · `ART // LOOKDEV`）**：先生成全部角色定妆三视图（含换装多状态派生）、空景美术概念图与高难关键帧锚点；在满屏三栏 DI 监看台配合 `2.39:1` 光学构图线与全屏灯箱逐张核验，仅重绘标为需修改的资产。
+3. **03 每日样片（`#dailies` · `PROD // DAILIES`）**：先试拍第 1 镜验收并核算积分，再按幕（每幕 4–7 镜）串行拍摄；审片台内置比例光学时间轴连续串播（`Play Reel`）、侧栏实时对照第 02 阶段定妆母图，直接填写 `IN / OUT / XFADE` 剪点或标记退回重拍。
+4. **04 精剪与混录（`#mixing` · `POST // FINE CUT & MIX`）**：合版真配乐（Lyria 4）、环境拟音与人声，满屏 24fps 精剪监看 + 无损分轨互斥独奏监听（`mix` / `score` / `foley`）+ 3:4 发行海报与 4×4 抽帧检视表复核。
+5. **05 母版交付（`#mastering` · `DI // MASTERING`）**：锁定套底高清母版，核验分辨率、24fps 帧率、EBU R128 响度与制片台账，签核发行归档。
 
 ## 导演、锁脸与声音核心铁律
 
@@ -49,12 +49,13 @@ python3.11 -B scripts/review.py delivery   <project>/project.json -o <project>/r
 
 ## 编排器与工具链
 
-清单格式与示例见 [film.json 编排格式](references/manifest.md)。所有核心脚本仅依赖 Python 3.11+ 标准库与 `ffmpeg`/`ffprobe`（渲染书法封面需 Pillow）：
+清单格式与示例见 [film.json 编排格式](references/manifest.md)。核心编排脚本仅依赖 Python 3.11+ 标准库与 `ffmpeg`/`ffprobe`（渲染书法封面需 Pillow；轻量动态 DI 审片室使用 Bun 1.5+ 与 Vite 6）：
 
 ```bash
 python3.11 -B scripts/movie.py plan /path/to/film.json
 python3.11 -B scripts/movie.py run /path/to/film.json
 python3.11 -B scripts/movie.py run /path/to/film.json --generate
+python3.11 -B scripts/review.py /path/to/project --open
 python3.11 -B scripts/package.py qa-sheet movie.mp4 -o qa_sheet.jpg
 python3.11 -B scripts/package.py cover movie.mp4 --at 35.0 --title "片名" --subtitle "副题" -o cover_3x4.jpg
 ```

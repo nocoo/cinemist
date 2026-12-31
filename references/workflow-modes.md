@@ -1,4 +1,4 @@
-# 双模式与五关交互式 HTML 审片工作台
+# 双模式与轻量 Vite 动态 DI 审片控制台
 
 `movie-maker` 支持 **自动模式（`auto`）** 与 **半自动审片模式（`semi-auto`）**。用户未明确指定时，优先确认想走哪种模式；精细剧情片与商业发布片默认推荐 `semi-auto`。
 
@@ -6,94 +6,96 @@
 
 ## 1. 模式对比与触发规则
 
-| 维度 | 自动模式（`auto`） | 半自动模式（`semi-auto`） |
+| 维度 | 自动模式（`auto`） | 半自动审片模式（`semi-auto`） |
 |---|---|---|
-| 典型指令 | 「直接拍完」「一步到位」「自动跑通」「先出完整样片」 | 「半自动」「每步让我确认」「先出 HTML 分镜」「逐镜审片」 |
-| 中间确认 | Agent 自主逐镜目检并自动重抽问题镜 | **每过一关生成独立 HTML 工作台**，用户审阅并一键复制反馈后再推进 |
-| 成本控制 | 先试第 1 镜核算余额，异常及时止损 | 先锁分镜 → 再锁母图 → 再锁动态样片 → 最后精剪升清，最大程度避免返工浪费 |
+| 典型指令 | 「直接拍完」「一步到位」「自动跑通」「先出完整样片」 | 「半自动」「每步让我确认」「打开审片室」「逐镜审片」 |
+| 中间确认 | Agent 自主逐镜目检并自动重抽问题镜 | 通过 **轻量 Vite 动态 DI 审片室（`studio/`）** 按影视制片五大工序推进，用户随时回看并一键导出修改单 |
+| 成本控制 | 先试第 1 镜核算余额，异常及时止损 | 先定剧作分镜 → 再锁视觉定调 → 再验每日样片 → 精剪混录 → 套底母版，最大限度避免全片返工 |
 
 ---
 
-## 2. 半自动模式 5 道 HTML 审片关卡
+## 2. 启动轻量 Vite 动态 DI 审片室
 
-每道关卡由 `scripts/review.py` 从项目目录的 `project.json` 生成单个零依赖 HTML 文件（深/浅哑光切换、草稿自动存 `localStorage`、全屏灯箱看图、视频连续串播与单轨试听），直接发文件路径给用户打开即可。
+`studio/` 是基于 Bun + Vite 6 + TypeScript（MVVM 架构，无重型前端框架，构建产物 <25 KB gzip）的满屏自适应审片控制台：
 
-### Stage 01 · 故事、剧本与分镜（`storyboard`）
-
-```bash
-python3.11 -B scripts/review.py storyboard <project>/project.json -o <project>/review/01_storyboard.html
-```
-
-- **展示内容**：故事 logline / 人物变化、全局色板锚点（含色块预览）、目标片长/画幅/模型组合、声音与配乐设计、逐镜分镜卡片（镜号、时长、景别、运镜、画面动作、光影氛围、声音/台词、参考图列表）。
-- **用户操作**：可直接在卡片输入框内改写任何一场的时长、景别、运镜、画面、光影或声音，选择 `通过 / 需修改 / 删除 / 待定`，点击右上角 **「一键复制审阅反馈」** 贴回对话。
-- **Agent 动作**：按反馈修改 `project.json` 对应字段；若有大改可刷新 `01_storyboard.html` 二次确认，否则进入 Stage 02。
-
-### Stage 02 · 母图与分镜定妆图（`keyframes`）
+- **动态加载与流式媒体**：内置 Vite 插件读取指定片单目录的 `project.json`（`GET /api/project`），并以完整 HTTP `Range` (`206 Partial Content`) 流式提供本地图像、视频与无损 WAV 音轨（`GET /media/*`），拖动进度条无卡顿。
+- **实时热更新（Live Sync）**：监听片单目录的 `project.json` 及 `01_assets/`、`02_clips/`、`04_audio/`、`05_output/` 变动；每当 Agent 更新剧本、补拍定妆图或重抽样片，审片室自动通过 Vite HMR 刷新最新片源，同时保留用户当前审片进度与批注。
+- **全宽沉浸布局与双主题**：自适应占满任意屏幕宽度（含宽屏/超宽屏），支持 **暗房模式（DARK）** 与 **工程蓝图（BLUEPRINT）** 一键切换，跨阶段签核记录统一持久化在浏览器 `localStorage`。
 
 ```bash
-python3.11 -B scripts/review.py keyframes <project>/project.json -o <project>/review/02_keyframes.html
+# 1. 首次安装轻量依赖（仅 vite / typescript，约 19 个包）
+cd studio && bun install
+
+# 2. 绑定指定短片目录启动审片室并自动打开浏览器
+python3.11 -B scripts/review.py /path/to/<project> --open
+
+# 或直接使用 Bun 启动
+MOVIE_PROJECT=/path/to/<project> bun --cwd studio run dev
+
+# 3. 离线校验 project.json 结构与五阶段就绪状态
+python3.11 -B scripts/review.py /path/to/<project> --check
 ```
-
-- **展示内容**：Layer 1 全部角色三视图、换装多状态派生图、空景锚点图与高难首尾关键帧（如手写汉字/微距道具），每张图附模型标签、参考链、可折叠提示词，点击图片进入全屏灯箱。
-- **用户操作**：逐张审阅骨相、服化道、色系与字形，标记 `通过 / 微调重绘 / 换构图 / 待定` 并写修改说明，一键复制反馈。
-- **Agent 动作**：**只重绘被标为需修改的资产**（保留已通过母图），更新 `project.json` 并刷新 `02_keyframes.html` 直到全部母图通过。
-
-### Stage 03 · 分镜动态样片（`clips`）
-
-```bash
-python3.11 -B scripts/review.py clips <project>/project.json -o <project>/review/03_clips.html
-```
-
-- **展示内容**：顶部提供 **「全片连续串播预览（Play All）」** 播放器（自动从第 1 镜播到最后一镜），下方逐镜嵌入 `<video controls>`、分镜描述，以及可编辑的 `trim_start`、`trim_end`、`xfade_after` 剪辑参数。
-- **用户操作**：先连续串播看全片节奏与接镜，再逐镜查人物漂移、动作、发音/拟音，标记 `通过 / 改剪点 / 重抽镜头 / 调音效` 并直接填新剪点，一键复制反馈。
-- **Agent 动作**：仅重抽标为 `重抽镜头` 的单镜、应用新剪点与音效修正，刷新 `03_clips.html` 复核。
-
-### Stage 04 · 精剪、配乐与包装总审（`cut`）
-
-```bash
-python3.11 -B scripts/review.py cut <project>/project.json -o <project>/review/04_roughcut.html
-```
-
-- **展示内容**：精剪/母带 `<video controls>` 成片、**独立无损音频分轨试听区**（`mix` / `score` / `foley` / `dialogue` / `narration`）、3:4 海报封面大图与全片 4×4 QA 联系表，以及 `ffprobe` / EBU R128 实测指标。
-- **用户操作**：常速通看全片、单听纯配乐与纯环境音、核对封面裁切与尾卡，标记 `锁定母带 / 局部重剪 / 调配乐混音 / 换封面/尾卡` 并一键复制反馈。
-- **Agent 动作**：按反馈微调混音、剪点、封面帧或片尾卡，再重压成片。
-
-### Stage 05 · 高清母带与归档交付（`delivery`）
-
-```bash
-python3.11 -B scripts/review.py delivery <project>/project.json -o <project>/review/05_delivery.html
-```
-
-- **展示内容**：最终 1080p/4K 母带成片、定稿 3:4 封面、全片 QA 联系表、完整音视频技术校验标签与模型消耗摘要（对外分享时请传 `--inline-images` 嵌入静态图，并确保不含个人账号信息）。
 
 ---
 
-## 3. 处理用户贴回的结构化反馈
+## 3. 影视制片五大审片工序
 
-用户点击「一键复制审阅反馈」后，会贴回类似如下格式：
+全部五道工序集成在同一个单页应用内（通过顶部制片管道或底部 **返回上一工序 / 推进至下一工序** 无缝切换与回看）：
+
+### 01 · 剧作与分镜（`#script` · `PRE-PROD // STORYBOARD`）
+
+- **审阅内容**：顶部全宽 4 栏制片档案（故事梗概、色彩脚本 Color Script LUT、声音架构、制片引擎规格），下方支持 **「分镜墙（GRID）」** 与 **「表格式分镜单（SHEET）」** 一键切换与状态筛选。
+- **导演操作**：原地编辑任意镜头的时长、景别、运镜、画面动作、光影与拟音，标记 `定稿 / 修改脚本 / 删减镜头 / 待议`，点击 **「复制本阶段修改单」** 贴回对话。
+
+### 02 · 视觉定调（`#lookdev` · `ART // LOOKDEV`）
+
+- **审阅内容**：全宽三栏 DI 监看台——左侧美术资产序列、中间校准 16:9 主监看屏（按 `G` 开关 `2.39:1` 宽银幕与三分法光学辅助线，按 `F` 进入全屏灯箱）、右侧资产场记与提示词检视栏；支持一键切换 **「图墙全览」** 横向核验全片色温统一性。
+- **导演操作**：标记 `定妆通过 / 局部精修 / 重定构图 / 待定`（快捷键 `1–4`），Agent **仅重绘标为需修改的母图**，保存后网页自动热刷新。
+
+### 03 · 每日样片（`#dailies` · `PROD // DAILIES`）
+
+- **审阅内容**：全宽三栏剧场级审片台——左侧样片序列、中间 16:9 连播监看屏（支持 **「从第 1 镜连播」** 与 SMPTE 时码）、下方全宽比例光学时间轴（按每镜时长等比排布并着色展示签核状态）、右侧镜头场记栏内嵌 **第 02 阶段定妆母图对照缩略图**（点击放大对照）及 `入点 IN / 出点 OUT / 叠化 XFADE` 数值微调。
+- **导演操作**：标记 `样片过检 / 微调剪点 / 退回重拍 / 修正拟音`，Agent 仅重拍退回镜头并应用新剪点。
+
+### 04 · 精剪与混录（`#mixing` · `POST // FINE CUT & MIX`）
+
+- **审阅内容**：左侧全宽 24fps 精剪合版监看屏与技术指标，右侧 **多轨混录互斥独奏机架**（`mix.wav` / `score.wav` / `foley.wav`，点击任意分轨自动暂停其余音轨并激活电平动画）以及 3:4 发行海报与 4×4 抽帧检视表。
+- **导演操作**：标记 `锁定精剪 / 调整剪辑 / 重混音轨 / 重制物料`。
+
+### 05 · 母版交付（`#mastering` · `DI // MASTERING`）
+
+- **审阅内容**：套底 1080p/4K 母版终审、广播级技术质检指标（分辨率、帧率、响度、零解码错误）、制片与算力台账，以及底部全宽发行海报与 16 帧质检联系表展示。
+- **导演操作**：标记 `签核发行 / 退回修订` 并归档。
+
+---
+
+## 4. 处理用户贴回的审片修改单
+
+点击 **「复制本阶段修改单」** 或 **「导出全流程审片单」** 后，会生成如下结构化 Markdown：
 
 ```markdown
-# Re: 绿衣女 · Stage 02 (keyframes)
+# 审片修改单 · 《绿衣女》 · 03 每日样片审片室 (PROD // DAILIES)
 
-## 已通过（9 项）
-CHAR_01_SCHOLAR, CHAR_02_MAIDEN, SCENE_01_TEMPLE_EXT, ...
+## 签核通过（13 项）
+SHOT_01, SHOT_02, ...
 
-## 需修改 / 处理（1 项）
-- **KEY_12B_XIE_WRITING** [微调重绘]
-  说明：宣纸上的“谢”字再歪斜古朴一点，绿蜂位置往右下移一毫米
+## 需修订与返工（1 项）
+- **SHOT_06** [退回重拍 (RETAKE)]
+  意见：烛火晃动幅度再收敛一些，保持面部温暖伦勃朗光
+  修改 `trim_end`：6.75
 
-## 整体意见
-其余全部满意，重绘完这张直接进入 Stage 03 拍动态视频。
+## 导演审片总批注
+其余镜头节奏满意，重拍完 SHOT_06 后直接推进至精剪与混录。
 ```
 
-Agent 处理原则：
-1. **已通过项严禁重抽或改动**，保持原文件与检查点不变；
-2. 逐条执行「需修改 / 处理」中的明确改动（Stage 01 的字段级改写直接同步回 `project.json`；Stage 02/03 只针对点名 ID 重跑）；
-3. 若用户在「整体意见」中授权“修完直接进下一关”，修完自检达标后立即推进下一关并生成对应 HTML；否则刷新本关 HTML 供复核。
+Agent 处理铁律：
+1. **已签核项严禁重抽或改动**，保持原文件与检查点不变；
+2. 逐条执行「需修订与返工」中的改动并更新 `project.json`（审片室自动通过 HMR 热更新）；
+3. 若用户在导演批注中授权直接推进，自检达标后立刻进入下一工序。
 
 ---
 
-## 4. `project.json` 结构速查（供 `review.py` 读取）
+## 5. `project.json` 结构速查
 
 ```json
 {
@@ -132,11 +134,11 @@ Agent 处理原则：
     "video": "05_output/master_1080p24.mp4",
     "cover": "05_output/cover_3x4.jpg",
     "qa_sheet": "05_output/qa_contact_sheet.jpg",
-    "specs": { "分辨率": "1920x1080", "帧率": "24 fps", "响度": "-14.0 LUFS" },
+    "specs": { "RESOLUTION": "1920×1080", "FRAME RATE": "24.000 FPS", "LOUDNESS": "-14.0 LUFS" },
     "stems": [
-      { "id": "mix", "label": "总混音 (mix.wav)", "file": "05_output/stems/mix.wav" },
-      { "id": "score", "label": "配乐轨 (score.wav)", "file": "05_output/stems/score.wav" },
-      { "id": "foley", "label": "拟音轨 (foley.wav)", "file": "05_output/stems/foley.wav" }
+      { "id": "mix", "label": "总混音母带 · mix.wav", "file": "05_output/stems/mix.wav" },
+      { "id": "score", "label": "原声配乐轨 · score.wav", "file": "05_output/stems/score.wav" },
+      { "id": "foley", "label": "环境拟音轨 · foley.wav", "file": "05_output/stems/foley.wav" }
     ]
   }
 }

@@ -1,0 +1,179 @@
+:root {
+  color-scheme: dark;
+  --bg: #07090c;
+  --bg-grid: rgba(132, 155, 182, 0.052);
+  --surface: #0d1117;
+  --surface-2: #121821;
+  --surface-3: #18202c;
+  --monitor-bg: #030406;
+  --line: #212b38;
+  --line-strong: #36465b;
+  --text: #eef2f6;
+  --text-2: #aab6c6;
+  --muted: #768599;
+  --signal: #ff5a1f;
+  --signal-soft: rgba(255, 90, 31, 0.14);
+  --cyan: #4cc9f0;
+  --cyan-soft: rgba(76, 201, 240, 0.13);
+  --ok: #22c55e;
+  --ok-soft: rgba(34, 197, 94, 0.14);
+  --bad: #ef4444;
+  --bad-soft: rgba(239, 68, 68, 0.15);
+  --amber: #e8a856;
+  --amber-soft: rgba(232, 168, 86, 0.15);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --header-h: 85px;
+  --dock-h: 54px;
+  --font-cond:
+    "DIN Condensed", "DIN Alternate", "Bahnschrift",
+    "Helvetica Neue Condensed Bold", "Arial Narrow", sans-serif;
+  --font-serif:
+    "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", Georgia, serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+    "Noto Sans CJK SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eceae2;
+  --bg-grid: rgba(18, 24, 32, 0.052);
+  --surface: #f7f6f1;
+  --surface-2: #efede6;
+  --surface-3: #e4e1d7;
+  --monitor-bg: #0c0e12;
+  --line: #cfcabe;
+  --line-strong: #9f998c;
+  --text: #12161d;
+  --text-2: #394452;
+  --muted: #5c6673;
+  --signal: #d9410b;
+  --signal-soft: rgba(217, 65, 11, 0.11);
+  --cyan: #0b7ea8;
+  --cyan-soft: rgba(11, 126, 168, 0.11);
+  --ok: #15803d;
+  --ok-soft: rgba(21, 128, 61, 0.12);
+  --bad: #c42828;
+  --bad-soft: rgba(196, 40, 40, 0.12);
+  --amber: #9e5c10;
+  --amber-soft: rgba(158, 92, 16, 0.13);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+::selection {
+  background: var(--signal);
+  color: #fff;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 1px;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100%;
+}
+
+body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--bg-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--bg-grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cond {
+  font-family: var(--font-cond);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.cyan {
+  color: var(--cyan);
+}
+
+@keyframes revealPhase {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scanPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes barEq {
+  0%,
+  100% {
+    transform: scaleY(0.22);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes fadeScale {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.reveal {
+  animation: revealPhase 0.38s var(--ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

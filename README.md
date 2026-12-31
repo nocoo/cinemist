@@ -1,6 +1,6 @@
-# Movie Maker · AI 电影短片双模式导演、审片与剪辑 Skill
+# Movie Maker · AI 电影短片双模式导演、动态审片与剪辑 Skill
 
-> 从一句故事创意到 1080p24 电影级成片、3:4 书法海报封面、全片 QA 联系表与 5 条无损音频分轨——原生内置 **「自动一步出片」** 与 **「半自动 5 关交互式 HTML 审片确认」** 双工作流，兼容 Google Flow（`gflow-cli`）与 Gemini API 双后端，零第三方 Python 运行时强依赖，开箱即用。
+> 从一句故事创意到 1080p24 套底高清母版、3:4 发行海报封面、4×4 全片质检联系表与无损音频分轨——原生内置 **「自动一步出片」** 与 **「半自动轻量 Vite 动态 DI 审片室」** 双工作流，兼容 Google Flow（`gflow-cli`）与 Gemini API 双后端，开箱即用。
 
 ![《绿衣女》90 秒 12 镜无对白东方志怪短片实测成片剧照：暖烛白宣纸「谢」字、翠绿小蜂振翅穿窗飞向冷月古刹](assets/showcase_lvyinv.jpg)
 
@@ -10,21 +10,21 @@
 
 ## 核心特性
 
-### 1. 自动 / 半自动双模式（把控感与效率兼得）
+### 1. 自动 / 半自动双模式 + 轻量 Vite 动态 DI 审片室
 
 大多数 AI 视频工具要么“盲抽一锅端、抽完发现第 2 镜脸崩了全片返工”，要么全程手点网页效率极低。`movie-maker` 原生提供两种工作流：
 
-- **半自动审片模式（`semi-auto`，精细创作推荐）**：通过零依赖 `scripts/review.py` 在 **5 道关键关卡**自动生成本地交互式 HTML 审片工作台（深/浅双色哑光电影界面，自动保存草稿，无需启动任何服务器）：
-  1. **Stage 01 · 故事、剧本与分镜（`storyboard`）**：一屏展示故事变化、色板锚点、角色声线卡、配乐弧线与全部镜头；支持逐镜直接编辑时长、景别、运镜、画面、光影与音效，点击 **「一键复制审阅反馈」** 回贴对话。
-  2. **Stage 02 · 母图与分镜定妆图（`keyframes`）**：灯箱大图逐张核验角色三视图、换装多状态图、空景锚点图与高难关键帧（如手写汉字），标记问题图后仅重绘指定资产。
-  3. **Stage 03 · 分镜动态样片（`clips`）**：内置 **顶部连续串播预览（Play All）** 与逐镜 `<video>` 播放器，支持填写每镜 `trim_start`/`trim_end` 裁切入出点、标记重抽或调音效，锁死每一镜再拼接。
-  4. **Stage 04 · 精剪、配乐与包装总审（`cut`）**：成片播放器 + **5 条独立音频分轨单听面板**（可单独试听纯配乐 / 纯环境拟音 / 纯对白）+ 3:4 封面与 4×4 QA 联系表。
-  5. **Stage 05 · 高清母带与归档交付（`delivery`）**：汇总结算 1080p/4K 最终规格、`ffprobe`/EBU R128 响度校验与模型/积分账本。
-- **自动模式（`auto`）**：当你已有锁定分镜或想快速验证创意时，Agent 自动完成母图目检、首镜试拍核算、分幕拍摄、异常单镜重抽、配乐混音与成片交付。
+- **半自动审片模式（`semi-auto`，精细创作推荐）**：内置基于 **Bun + Vite 6 + TypeScript（MVVM 架构，产物 <25 KB gzip）** 的满屏自适应 **DI 审片控制台（`studio/`）**，动态读取片单目录的 `project.json` 并以 HTTP Range 流式播放音视频，文件一有更新即通过 HMR 自动热刷新，覆盖影视行业五大制片工序：
+  1. **01 剧作与分镜（`PRE-PROD // STORYBOARD`）**：全宽展示故事梗概、色彩脚本（Color Script）、声音架构与分镜头脚本，支持「分镜墙 / 表格式分镜单」切换与原地编辑，一键复制本阶段修改单。
+  2. **02 视觉定调（`ART // LOOKDEV`）**：满屏三栏 DI 监看台核验角色三视图、场景概念与关键帧锚点，内置 `2.39:1` 宽银幕/三分法光学构图线、全屏灯箱与图墙全览，仅重绘被标需修改的资产。
+  3. **03 每日样片（`PROD // DAILIES`）**：比例光学时间轴连续串播（Play Reel）+ SMPTE 时码 + 侧栏对照第 02 阶段定妆母图，直接微调 `IN / OUT / XFADE` 剪点或标记退回重拍。
+  4. **04 精剪与混录（`POST // FINE CUT & MIX`）**：24fps 精剪合版监看 + 无损分轨互斥独奏监听（`mix` / `score` / `foley`）+ 3:4 发行海报与 4×4 抽帧检视表复核。
+  5. **05 母版交付（`DI // MASTERING`）**：套底母版终审、广播级 EBU R128 响度与帧率质检、制片台账与归档物料签核。
+- **自动模式（`auto`）**：当你已有锁定分镜或想快速验证创意时，Agent 自动完成母图目检、首镜试拍核算、分幕拍摄、异常单镜重抽、配乐混音与母版交付。
 
 ### 2. 工业级电影制作方法论
 
-- **角色与场景强锁**：角色三视图 + 跨场换装多状态派生（`CHAR_01A` → `CHAR_01B`）+ 空景锚点图 + 零脏参考图铁律，跨光影切镜不换脸、不串场。
+- **角色与场景强锁**：角色三视图 + 跨场换装多状态派生（`CHAR_01A` → `CHAR_01B`）+ 空景美术母图 + 零脏参考图铁律，跨光影切镜不换脸、不串场。
 - **高难镜头工程解法**：
   - 多参考图生视频（`r2v`，Omni 1.2 Flash 最多 7 张参考图）锁死双人同框与房间布局；
   - 首尾双帧插值（`i2v` + `--initial-frame` + `--end-frame`）攻克昆虫写汉字、精确构图演变等 AI 视频死穴；
@@ -55,6 +55,7 @@
 
 - Python `3.11+`
 - `ffmpeg` 与 `ffprobe`（需包含 `libx264` 与 `aac` 编码器）
+- [Bun](https://bun.sh/) `1.5+`（用于运行轻量 Vite 动态 DI 审片控制台 `studio/`）
 - 可选：`pip install pillow`（用于渲染 3:4 书法海报封面）
 - 按需配置后端：
   - **Google Flow 后端**：安装 [`gflow-cli`](https://pypi.org/project/gflow-cli/)（`uv tool install 'gflow-cli[chain]'`）并完成你自己的账号登录（`gflow auth login --browser chrome`）；
@@ -67,12 +68,12 @@
 ### 常用命令
 
 ```bash
-# 1. 半自动模式：为当前阶段生成零依赖交互式 HTML 审片台（可直接用浏览器打开）
-python3.11 -B scripts/review.py storyboard examples/lvyinv-90s/project.json -o /tmp/01_storyboard.html
-python3.11 -B scripts/review.py keyframes  /path/to/project.json -o /tmp/02_keyframes.html
-python3.11 -B scripts/review.py clips      /path/to/project.json -o /tmp/03_clips.html
-python3.11 -B scripts/review.py cut        /path/to/project.json -o /tmp/04_roughcut.html
-python3.11 -B scripts/review.py delivery   /path/to/project.json -o /tmp/05_delivery.html
+# 1. 半自动审片模式：安装并启动轻量 Vite 动态 DI 审片室（支持 HMR 自动热更新）
+cd studio && bun install && cd ..
+python3.11 -B scripts/review.py /path/to/<project> --open
+
+# 也可离线校验项目清单与五阶段就绪状态
+python3.11 -B scripts/review.py examples/lvyinv-90s/project.json --check
 
 # 2. 编排器：离线规划时间线与预算 → 本地合成 → 提交待生成任务
 python3.11 -B scripts/movie.py plan /path/to/film.json
@@ -84,8 +85,9 @@ python3.11 -B scripts/package.py qa-sheet /path/to/movie.mp4 -o /path/to/qa_shee
 python3.11 -B scripts/package.py cover /path/to/movie.mp4 --at 35.0 --title "绿衣女" --subtitle "聊斋志异" -o /path/to/cover_3x4.jpg
 python3.11 -B scripts/extract_last_frame.py /path/to/shot08.mp4 -o /path/to/tail_shot08.jpg
 
-# 4. 运行全套离线单元测试
+# 4. 运行自动化测试（Python 编排器 + Bun 审片室）
 python3.11 -m unittest discover -s tests -p 'test_*.py'
+bun --cwd studio test && bun --cwd studio run check
 ```
 
 ---
@@ -94,13 +96,20 @@ python3.11 -m unittest discover -s tests -p 'test_*.py'
 
 ```text
 movie-maker/
-├── SKILL.md                      # 双模式（自动 / 半自动 HTML 审片）Agent Skill 核心规范
+├── SKILL.md                      # 双模式（自动 / 半自动动态 DI 审片室）Agent Skill 核心规范
 ├── README.md                     # 中文项目说明与实测剧照展示
 ├── LICENSE                       # MIT License
 ├── assets/
 │   └── showcase_lvyinv.jpg       # 《绿衣女》1080p24 实测成片剧照
+├── studio/                       # 轻量 Vite + TypeScript (MVVM) 全宽动态 DI 审片控制台
+│   ├── server/filmPlugin.ts      # 动态加载 project.json、Range 音视频流与 HMR 文件监听
+│   ├── src/model/                # 五阶段影视工序定义与审片状态持久化
+│   ├── src/viewmodel/            # 审片室状态机与修改单导出逻辑
+│   ├── src/view/                 # 剧作分镜 / 视觉定调 / 每日样片 / 精剪混录 / 母版交付视图
+│   ├── src/styles/               # WE3-GRID 暗房/工程蓝图双主题与满屏响应式样式
+│   └── tests/studio.test.ts      # Bun 单元测试
 ├── references/
-│   ├── workflow-modes.md         # 自动模式与半自动 5 关 HTML 审片工作台协议
+│   ├── workflow-modes.md         # 自动模式与轻量 Vite 动态 DI 审片控制台规范
 │   ├── direction.md              # 导演叙事、分镜表、多状态角色锁脸与防漂移铁律
 │   ├── sound.md                  # 角色声线卡、Lyria 4 配乐、多音字排雷与五分轨混音
 │   ├── manifest.md               # film.json（含 r2v / 双帧 / 尾帧接力）与 project.json 规范
@@ -111,13 +120,13 @@ movie-maker/
 │   ├── plan.py                   # 离线清单校验与帧级时间线编译器
 │   ├── media.py                  # FFmpeg 24fps 帧级合成、透明叠层与 5 分轨导出引擎
 │   ├── gemini_media.py           # 零依赖直连 Gemini API 助手（Nano Banana 3 / TTS / Lyria 4）
-│   ├── review.py                 # 半自动 5 关零依赖交互式 HTML 审片工作台生成器
+│   ├── review.py                 # Vite 动态 DI 审片控制台启动器与清单校验器
 │   ├── package.py                # 3:4 封面与 QA 联系表打包工具
 │   └── extract_last_frame.py     # 跨镜接力尾帧提取器
 ├── examples/
 │   └── lvyinv-90s/               # 脱敏版《绿衣女》90 秒 12 镜分镜脚本与审片清单示例
 └── tests/
-    └── test_movie.py             # 编排器、r2v/双帧/接力、HTML 审片台与打包器自动化测试
+    └── test_movie.py             # 编排器、r2v/双帧/接力、审片校验与打包器自动化测试
 ```
 
 ---

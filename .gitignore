@@ -7,3 +7,6 @@ __pycache__/
 work/
 output/
 review/
+node_modules/
+studio/dist/
+

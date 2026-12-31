@@ -336,21 +336,23 @@ class MovieTest(unittest.TestCase):
             self.assertEqual(result["this_run"]["actual_total"], 6)
             self.assertTrue(all(j["action"] == "reuse" for j in self.invoke()["jobs"]))
 
-    def test_review_workbenches_all_five_stages(self):
+    def test_review_studio_manifest_check(self):
         example_proj = REPO / "examples/lvyinv-90s/project.json"
-        out_dir = self.root / "review_all"
-        files = review.render_all_stages(example_proj, out_dir)
-        self.assertEqual(len(files), 5)
-        for stage, out_html in zip(review.STAGES, files):
-            text = out_html.read_text(encoding="utf-8")
-            self.assertIn("一键复制本关审阅反馈", text)
-            self.assertIn("复制跨关总审阅", text)
-            self.assertIn("01_storyboard.html", text)
-            self.assertIn("05_delivery.html", text)
-            self.assertIn(f'"{stage}"', text)
-            self.assertIn("绿衣女", text)
-            self.assertNotRegex(text, r"[\w.+-]+@[\w-]+\.[\w.-]+")
-            self.assertNotIn("/Users/", text)
+        report = review.inspect_project(example_proj)
+        self.assertEqual(report["title"], "绿衣女")
+        self.assertEqual(report["counts"]["shots"], 14)
+        self.assertEqual(report["counts"]["assets"], 10)
+        self.assertTrue(report["availability"]["script"])
+        self.assertTrue(report["availability"]["lookdev"])
+        self.assertTrue((REPO / "studio/vite.config.ts").is_file())
+        self.assertTrue((REPO / "studio/server/filmPlugin.ts").is_file())
+        phases_text = (REPO / "studio/src/model/phases.ts").read_text(encoding="utf-8")
+        for label in ("剧作分镜", "视觉定调", "每日样片", "精剪混录", "母版交付"):
+            self.assertIn(label, phases_text)
+        self.assertNotIn("第一关", phases_text)
+        self.assertNotIn("关卡", phases_text)
+        serialized = json.dumps(report, ensure_ascii=False)
+        self.assertNotRegex(serialized, r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 
 if __name__ == "__main__":
