@@ -11,11 +11,63 @@
 
 ## What it does
 
-Cinemist is an end-to-end production toolkit and dynamic DI screening console for AI short films. It turns the complete cinema pipeline — story development, shot-by-shot keyframes, lookdev plates, voice casting auditions, dailies shooting, 24fps fine cut & 48 kHz stem mixing, theatrical 3:4 poster packaging, and mastering delivery — into a reproducible JSON-driven workflow supporting both **one-shot auto assembly** and **semi-auto six-phase DI review**.
+Cinemist is an end-to-end production toolkit and dynamic DI screening console for AI short films. It turns the complete cinema pipeline — story development, shot-by-shot keyframes, lookdev plates, voice casting auditions, dailies shooting, 24fps fine cut & 48 kHz stem mixing, and mastering delivery with theatrical 3:4 poster packaging — into a reproducible JSON-driven workflow supporting both **one-shot auto assembly** and **semi-auto six-phase DI review**.
 
 Each film issue lives in an isolated directory and is rendered dynamically from a single `project.json` by a lightweight Vite 7 + TypeScript (MVVM) screening studio, eliminating hand-maintained static HTML per issue. Mastered issues can be classified and published manually to Cloudflare Workers + D1 + R2 via the pinned `cf` CLI. This repository contains no personal accounts, credentials, or private raw footage; all model authentication is handled locally through user environment variables or CLI profiles.
 
-![Still frame from The Emerald Maiden (90s, 12-shot silent short): warm candlelit calligraphy on rice paper and an emerald wasp flying toward a cold moonlit temple](../assets/showcase_lvyinv.jpg)
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/00ec13f3-f1f2-4529-bae3-508b47bf0d4f" alt="Repertoire Hall in dark mode displaying multi-issue theatrical posters, specs, color scripts, and ledgers" width="100%" /><br />
+      <strong>01 · Repertoire Hall (Dark)</strong><br />
+      <sub>Multi-issue theatrical posters, tech specs, color scripts, and production ledgers</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/52b651a7-ca15-4a4d-83a8-e706464406d6" alt="Multi-issue Poster Wall grid in dark mode for quick browsing and direct room entry" width="100%" /><br />
+      <strong>02 · Multi-Issue Poster Wall</strong><br />
+      <sub>Grid poster wall overview — click any poster to enter its DI screening room</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/57bab1a2-d5f1-4f04-8e16-714a7d56ba83" alt="01 Storyboard & Keyframes three-pane console pairing 16:9 keyframes with inline script editing" width="100%" /><br />
+      <strong>03 · 01 Storyboard &amp; Keyframes</strong><br />
+      <sub>Three-pane console pairing 16:9 keyframes with inline script and shot editing</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/abff5ac5-5bd0-4e29-b5f4-bbf82bf38226" alt="02 Lookdev monitor with 2.5K retina plate and 2.39:1 scope and rule-of-thirds optical guides" width="100%" /><br />
+      <strong>04 · 02 Lookdev &amp; Scope Guides</strong><br />
+      <sub>2.5K Retina lookdev plates with built-in 2.39:1 CinemaScope &amp; rule-of-thirds guides</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/45e3e965-2ded-415f-95a2-92f974ab6948" alt="03 Voice Casting console with character turnaround, voice lock settings, polyphone badge, and WAV player" width="100%" /><br />
+      <strong>05 · 03 Voice Casting Console</strong><br />
+      <sub>Character voice sheets, polyphone verification, and Gemini TTS WAV auditions</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/c095c8e9-ee55-4fde-bc05-0492ccf17a77" alt="04 Dailies screening room with proportional optical filmstrip, SMPTE timecode, and keyframe references" width="100%" /><br />
+      <strong>06 · 04 Dailies &amp; Filmstrip</strong><br />
+      <sub>Proportional filmstrip playback, SMPTE timecode, and keyframe/lookdev comparisons</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/f772a264-a1fa-4e15-9570-8bba2153fe94" alt="05 Fine Cut & Mix console showing 24fps vertical poetry subtitles, 48 kHz 4-stem solo rack, and 4x4 QA" width="100%" /><br />
+      <strong>07 · 05 Fine Cut &amp; 4-Stem Mix</strong><br />
+      <sub>24fps cut with vertical poetry subtitles, 48 kHz 4-stem soloing, and 4×4 QA sheet</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/0669bd5c-31e7-44a1-944f-a9ff27b087b8" alt="06 Mastering final review with 1080p24 master monitor, EBU R128 broadcast QC, and credit ledger" width="100%" /><br />
+      <strong>08 · 06 Mastering QC &amp; Ledger</strong><br />
+      <sub>Final online master review, EBU R128 loudness QC, and production credit ledger</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/69131924-9c63-4063-bed3-1fb55fadeb9e" alt="06 Mastering delivery gallery featuring Retina 1200x1600 3:4 theatrical poster and 16-frame contact sheet" width="100%" /><br />
+      <strong>09 · 06 Key Art &amp; Contact Sheet</strong><br />
+      <sub>Retina 1200×1600 3:4 theatrical release poster alongside 16-frame continuity sheet</sub>
+    </td>
+  </tr>
+</table>
 
 Open the Repertoire Hall to browse mastered theatrical posters and technical specs, then click any poster to enter its six-phase DI Screening Room and export Markdown revision sheets.
 

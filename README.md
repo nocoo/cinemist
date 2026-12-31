@@ -11,11 +11,63 @@
 
 ## 这是什么
 
-Cinemist（烟影）是一套面向 AI 电影短片创作的端到端制片工具集与动态 DI 审片控制台。它把「故事立项 → 逐镜分镜与关键帧 → 视觉定调 → 角色音色试听 → 每日样片拍摄 → 24fps 精剪混录与院线级 3:4 海报 → 母版交付」沉淀为可复现的 JSON 驱动流程，同时支持 **自动一步出片** 与 **半自动六工序审片** 两种模式。
+Cinemist（烟影）是一套面向 AI 电影短片创作的端到端制片工具集与动态 DI 审片控制台。它把「故事立项 → 逐镜分镜与关键帧 → 视觉定调 → 角色音色试听 → 每日样片拍摄 → 24fps 精剪混录 → 母版交付与院线级 3:4 海报」沉淀为可复现的 JSON 驱动流程，同时支持 **自动一步出片** 与 **半自动六工序审片** 两种模式。
 
 每期短片完全隔离在独立的目录中，仅凭一份 `project.json` 与本地素材即可由轻量的 Vite 7 + TypeScript（MVVM）审片室动态渲染，无需为每期手写静态 HTML；成片还可通过锁定版 `cf` CLI 一键分类发布到 Cloudflare Workers + D1 + R2。本仓库不包含任何个人账号、密钥或私有媒体原片，所有生成模型认证均由用户本机环境变量或 CLI 会话独立管理。
 
-![《绿衣女》90 秒 12 镜无对白短片实测成片剧照：暖烛白宣纸「谢」字、翠绿小蜂振翅穿窗飞向冷月古刹](assets/showcase_lvyinv.jpg)
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/00ec13f3-f1f2-4529-bae3-508b47bf0d4f" alt="剧目放映厅暗房模式：展示多期院线海报、技术规格、色彩脚本与制片台账" width="100%" /><br />
+      <strong>01 · 剧目放映厅（暗房模式）</strong><br />
+      <sub>多期院线海报、技术规格、色彩脚本与算力台账一屏总览</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/52b651a7-ca15-4a4d-83a8-e706464406d6" alt="多期海报墙暗房视图：并排浏览全库 3:4 院线海报并一键进入审片室" width="100%" /><br />
+      <strong>02 · 多期海报墙</strong><br />
+      <sub>切换海报墙网格浏览全库剧目，点击任意海报直达审片室</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/57bab1a2-d5f1-4f04-8e16-714a7d56ba83" alt="01 剧作分镜三栏监看台：左侧分镜序列、中间 16:9 关键帧与右侧原地脚本编辑" width="100%" /><br />
+      <strong>03 · 01 剧作与分镜关键帧</strong><br />
+      <sub>三栏监看台逐镜对照 16:9 关键帧，原地改写脚本与镜头参数</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/abff5ac5-5bd0-4e29-b5f4-bbf82bf38226" alt="02 视觉定调监看台：2.5K 古寺空景母图叠加 2.39:1 宽银幕与三分法光学辅助线" width="100%" /><br />
+      <strong>04 · 02 视觉定调与光学辅助线</strong><br />
+      <sub>2.5K 视网膜级定妆母图，内置 2.39:1 宽银幕与三分法辅助线</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/45e3e965-2ded-415f-95a2-92f974ab6948" alt="03 角色音色试听台：角色三视图、声线参数、多音字排雷标与 WAV 试听播放器" width="100%" /><br />
+      <strong>05 · 03 角色音色试听台</strong><br />
+      <sub>角色声线卡、多音字排雷核验与 Gemini TTS 样条在线试听</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/c095c8e9-ee55-4fde-bc05-0492ccf17a77" alt="04 每日样片审片室：比例光学时间轴连续串播并对照关键帧与定妆母图" width="100%" /><br />
+      <strong>06 · 04 每日样片与光学时间轴</strong><br />
+      <sub>比例光学时间轴串播、SMPTE 时码与关键帧/定妆参考对照</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/f772a264-a1fa-4e15-9570-8bba2153fe94" alt="05 精剪混录台：24fps 竖排诗句字幕合版、48 kHz 四分轨互斥独奏与 4×4 抽帧表" width="100%" /><br />
+      <strong>07 · 05 精剪混录与四分轨独奏</strong><br />
+      <sub>24fps 竖排诗句字幕合版、48 kHz 四分轨独奏与 4×4 抽帧检视</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/0669bd5c-31e7-44a1-944f-a9ff27b087b8" alt="06 母版终审：高清套底成片终审、广播级 EBU R128 响度质检与算力制片台账" width="100%" /><br />
+      <strong>08 · 06 母版终审与广播级质检</strong><br />
+      <sub>高清套底母版终审、EBU R128 响度帧率质检与制片算力台账</sub>
+    </td>
+    <td width="33%" align="center" valign="top">
+      <img src="https://github.com/user-attachments/assets/69131924-9c63-4063-bed3-1fb55fadeb9e" alt="06 母版发行物料：1200×1600 视网膜级 3:4 院线海报与 4×4 全片 16 帧质检联系表" width="100%" /><br />
+      <strong>09 · 06 院线海报与全片联系表</strong><br />
+      <sub>1200×1600 视网膜级 3:4 发行海报与 16 帧全片连贯性质检表</sub>
+    </td>
+  </tr>
+</table>
 
 打开放映厅即可浏览已成片剧目海报与技术规格，点击任意海报进入该期六道工序 DI 审片室逐镜审看并导出 Markdown 修改单。
 
