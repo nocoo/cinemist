@@ -5,6 +5,7 @@
 
 <p align="center">
   <a href="https://cinemist.hexly.ai">Website</a> ·
+  <a href="https://hexly.ai/projects/cinemist">Hexly directory</a> ·
   <a href="../README.md">简体中文</a>
 </p>
 
