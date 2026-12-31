@@ -338,11 +338,15 @@ class MovieTest(unittest.TestCase):
 
     def test_review_workbenches_all_five_stages(self):
         example_proj = REPO / "examples/lvyinv-90s/project.json"
-        for stage in review.STAGES:
-            out_html = self.root / f"review_{stage}.html"
-            review.render_review_html(example_proj, stage, out_html)
+        out_dir = self.root / "review_all"
+        files = review.render_all_stages(example_proj, out_dir)
+        self.assertEqual(len(files), 5)
+        for stage, out_html in zip(review.STAGES, files):
             text = out_html.read_text(encoding="utf-8")
-            self.assertIn("一键复制审阅反馈", text)
+            self.assertIn("一键复制本关审阅反馈", text)
+            self.assertIn("复制跨关总审阅", text)
+            self.assertIn("01_storyboard.html", text)
+            self.assertIn("05_delivery.html", text)
             self.assertIn(f'"{stage}"', text)
             self.assertIn("绿衣女", text)
             self.assertNotRegex(text, r"[\w.+-]+@[\w-]+\.[\w.-]+")
