@@ -301,9 +301,12 @@ export function loadIssuePayload(issueDir: string): {
     lookdev: assets.length > 0 || assetsReady > 0,
     casting: cast.length > 0 || voicesReady > 0,
     dailies: clipsReady > 0 || shots.some((s) => Boolean(s.clip || s.hd_clip)),
-    mixing:
-      cutVideo.exists || stemsReady > 0 || cutCover.exists || cutQa.exists,
-    mastering: delVideo.exists || Boolean(delivery.ledger) || cutVideo.exists,
+    mixing: cutVideo.exists || stemsReady > 0 || cutQa.exists,
+    mastering:
+      delVideo.exists ||
+      delCover.exists ||
+      Boolean(delivery.ledger) ||
+      cutVideo.exists,
   };
 
   const issueMeta = raw.issue ?? {};

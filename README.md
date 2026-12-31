@@ -27,11 +27,11 @@ Cinemist（烟影）是一套面向 AI 电影短片创作的端到端制片工�
   - **02 视觉定调（`ART // LOOKDEV`）**：三栏 DI 监看台检视角色三视图与场景空景母图，内置 `2.39:1` 宽银幕与三分法光学辅助线、全屏灯箱及图墙全览。
   - **03 角色音色（`AUDIO // VOICE CASTING`）**：选配角色声线与跨镜 `voice_lock`，试听 WAV 样条并完成中文多音字排雷；无对白纯视听期数自动标记「免配」。
   - **04 每日样片（`PROD // DAILIES`）**：比例光学时间轴连续串播、SMPTE 时码显示、Keyframe 与定妆母图对照，支持 `↑/↓` 切镜、`←/→` 逐秒/逐帧步进与剪点微调。
-  - **05 精剪与混录（`POST // FINE CUT & MIX`）**：24fps 精剪合版监看、48 kHz 无损分轨互斥独奏（`mix / dialogue / score / foley`）、院线海报与 4×4 抽帧质检表核验。
-  - **06 母版交付（`DI // MASTERING`）**：套底母版终审、EBU R128 响度与帧率规格核验、制片积分台账与归档签核。
+  - **05 精剪与混录（`POST // FINE CUT & MIX`）**：24fps 精剪合版监看、48 kHz 无损分轨互斥独奏（`mix / dialogue / score / foley`）与 4×4 抽帧质检表核验。
+  - **06 母版交付（`DI // MASTERING`）**：套底母版终审、3:4 院线级发行海报审版、EBU R128 响度与帧率规格核验、制片积分台账与归档签核。
 - **多模型编排与预算核算（`scripts/movie.py`）**：离线编译帧级时间线与任务图，支持多参考 `r2v`、首尾双帧插值、断点续跑与 Flow 积分账本；兼容 Google Flow（`gflow-cli`）与 Gemini API（Nano Banana 3 / Omni 1.2 Flash / Veo 3.1 Lite / Lyria 4 / Gemini 3.8 Flash TTS）及 GPT Image 院线海报。
 - **强隔离校验与脚手架（`init_issue.py` / `validate_issue.py`）**：一键建档顺延期号与隔离目录，自动校验 `project.json` Schema v1.0、资产交叉引用、目录防越界、`ffprobe` 音视频/海报可读性与隐私防泄漏。
-- **Cloudflare R2 + D1 + Workers 分类发布（`publish_cf.py`）**：自动按 `project.json` 分拣四类资产——重媒体与多规格 WebP 缩略图（`w320` / `w720` / `w960`）SHA-256 增量传 R2；多期目录与详情参数化 upsert 进 D1；前端 SPA 与只读 `/api/*`（写入一律 `405`）部署到 Workers；支持 `--only-mastered` 自动跳过制作中期数，本地过程脚本与无损原轨自动排除。
+- **Cloudflare R2 + D1 + Workers 分类发布（`publish_cf.py`）**：自动按 `project.json` 分拣四类资产——重媒体与适配视网膜屏的多规格 WebP 派生图（`w480` / `w1200` / `w2560`）SHA-256 增量传 R2；多期目录与详情参数化 upsert 进 D1；前端 SPA 与只读 `/api/*`（写入一律 `405`）部署到 Workers；支持 `--only-mastered` 自动跳过制作中期数，本地过程脚本与无损原轨自动排除。
 
 ## 使用
 

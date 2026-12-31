@@ -10,7 +10,7 @@ import {
 } from "../server/filmPlugin";
 import { PHASES } from "../src/model/phases";
 import { ReviewStore } from "../src/model/reviewStore";
-import type { FilmProject } from "../src/model/types";
+import { getTrackedIds, type FilmProject } from "../src/model/types";
 import { parseHashRoute } from "../src/viewmodel/screeningRoomVM";
 import worker from "../worker/index";
 
@@ -206,5 +206,33 @@ describe("routing, cinema terminology & review export", () => {
     expect(md).toContain("**SHOT_02** [退回重拍 (RETAKE)]");
     expect(md).toContain("修改 `trim_end`：5.80");
     expect(md).toContain("其余镜头节奏满意。");
+  });
+
+  test("assigns theatrical 3:4 poster review strictly to 06 mastering, not 05 mixing", () => {
+    const project: FilmProject = {
+      id: "002-liansuo",
+      title: "连琐",
+      cut: {
+        video_src: "/v.mp4",
+        cover_src: "/cover.jpg",
+        qa_sheet_src: "/qa.jpg",
+        stems: [{ id: "mix", src: "/mix.wav" }],
+      },
+      delivery: {
+        video_src: "/v.mp4",
+        cover_src: "/cover.jpg",
+        qa_sheet_src: "/qa.jpg",
+      },
+    };
+    expect(getTrackedIds("mixing", project)).toEqual([
+      "MASTER_VIDEO",
+      "AUDIO_STEMS",
+      "QA_SHEET",
+    ]);
+    expect(getTrackedIds("mastering", project)).toEqual([
+      "MASTER_VIDEO",
+      "COVER_3X4",
+      "QA_SHEET",
+    ]);
   });
 });

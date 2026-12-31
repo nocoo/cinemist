@@ -670,12 +670,12 @@ class MovieTest(unittest.TestCase):
                 d1_id="00000000-0000-4000-8000-000000000001",
             )
             thumb_items = [i for i in tplan.r2_items if i.category == "thumbs"]
-            self.assertEqual(len(thumb_items), 3)  # KF w320 + KF w960 + poster w720
+            self.assertEqual(len(thumb_items), 3)  # KF w480 + KF w2560 + poster w1200
             tsum = json.loads(tplan.d1_records[0].summary_json)
             tdet = json.loads(tplan.d1_records[0].detail_json)["project"]
-            self.assertIn("_thumbs/output__cover_3x4__w720.webp", tsum["posterThumbUrl"])
-            self.assertIn("_thumbs/keyframes__KF_01__w960.webp", tdet["shots"][0]["keyframe_preview_src"])
-            self.assertIn("_thumbs/keyframes__KF_01__w320.webp", tdet["shots"][0]["keyframe_thumb_src"])
+            self.assertIn("_thumbs/output__cover_3x4__w1200.webp", tsum["posterThumbUrl"])
+            self.assertIn("_thumbs/keyframes__KF_01__w2560.webp", tdet["shots"][0]["keyframe_preview_src"])
+            self.assertIn("_thumbs/keyframes__KF_01__w480.webp", tdet["shots"][0]["keyframe_thumb_src"])
             self.assertEqual(publish_cf.read_image_width(real_ep / "keyframes/KF_01.png"), 1600)
             self.assertEqual(publish_cf.read_image_width(real_ep / "output/cover_3x4.jpg"), 1200)
 

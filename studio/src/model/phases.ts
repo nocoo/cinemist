@@ -88,7 +88,7 @@ export const PHASES: readonly PhaseDefinition[] = [
     shortLabel: "精剪混录",
     title: "精剪合版与多轨混录",
     subtitle:
-      "24fps 精剪成片监看、无损音频分轨互斥独奏监听（Mix / Dialogue / Score / Foley）与海报复核",
+      "24fps 精剪成片监看、无损音频分轨互斥独奏监听（Mix / Dialogue / Score / Foley）与 4×4 抽帧检视",
     decisions: [
       { value: "lock_cut", label: "锁定精剪", code: "LOCK", tone: "ok" },
       { value: "recut", label: "调整剪辑", code: "RECUT", tone: "warn" },
@@ -103,7 +103,7 @@ export const PHASES: readonly PhaseDefinition[] = [
     shortLabel: "母版交付",
     title: "套底母版与发行交付",
     subtitle:
-      "高清成片终审、广播级 EBU R128 响度与帧率质检、制片台账及归档物料签核",
+      "高清成片终审、3:4 院线级发行海报审版、广播级 EBU R128 响度与帧率质检及制片台账归档",
     decisions: [
       { value: "signoff", label: "签核发行", code: "SIGN-OFF", tone: "ok" },
       { value: "rework", label: "退回修订", code: "REWORK", tone: "warn" },

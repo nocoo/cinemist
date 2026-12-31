@@ -235,7 +235,7 @@ export function getTrackedIds(phase: PhaseKey, project: FilmProject): string[] {
   if (bundle?.video_src) ids.push("MASTER_VIDEO");
   if (phase === "mixing" && (project.cut?.stems?.length ?? 0) > 0)
     ids.push("AUDIO_STEMS");
-  if (bundle?.cover_src) ids.push("COVER_3X4");
+  if (phase === "mastering" && bundle?.cover_src) ids.push("COVER_3X4");
   if (bundle?.qa_sheet_src) ids.push("QA_SHEET");
   return ids;
 }

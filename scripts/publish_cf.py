@@ -48,13 +48,13 @@ THUMB_CACHE_DIRNAME = ".thumb-cache"
 MAX_R2_SINGLE_PUT_BYTES = 300 * 1024 * 1024  # cf r2 objects put ceiling (300 MB)
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 
-# Responsive WebP derivative specs per UI slot (2x Retina targets):
-# - thumb (320w): 56x32 rail items, 44x25 ref compare buttons, 120x68 script table
-# - preview (960w): 16:9 console hero monitors, wall cards, 4x4 QA contact sheet
-# - poster (720w): 3:4 theatrical posters in lobby showcase, poster wall, mixing & mastering
-THUMB_WIDTH = 320
-PREVIEW_WIDTH = 960
-POSTER_PREVIEW_WIDTH = 720
+# Responsive Retina (2x/3x DPR) WebP derivative specs per UI slot:
+# - thumb (480w, q86): 56x32 rail items, 44x25 ref compare buttons, 120x68 script table (4x-8x Retina)
+# - poster (1200w, q90): 3:4 theatrical posters in lobby showcase (440px @ 2.7x) & mobile (390px @ 3x)
+# - preview (2560w, q90): full-screen 16:9 console monitors, wall cards & 4x4 QA sheets (native up to 2.5K/5K Retina)
+THUMB_WIDTH = 480
+POSTER_PREVIEW_WIDTH = 1200
+PREVIEW_WIDTH = 2560
 
 MIME_OVERRIDES: dict[str, str] = {
     ".aac": "audio/aac",
@@ -239,7 +239,7 @@ def ensure_image_derivative(
         return out_path
 
     actual_w = read_image_width(src_path)
-    resize_w = min(actual_w, target_width) if actual_w else target_width
+    needs_resize = actual_w is not None and actual_w > target_width
     tmp_path = out_path.with_name(f".{out_path.name}.tmp{ext}")
 
     if cwebp_bin:
@@ -247,27 +247,23 @@ def ensure_image_derivative(
             cwebp_bin,
             "-quiet",
             "-mt",
+            "-sharp_yuv",
             "-q",
             str(quality),
-            "-resize",
-            str(resize_w),
-            "0",
-            str(src_path),
-            "-o",
-            str(tmp_path),
         ]
+        if needs_resize:
+            cmd.extend(["-resize", str(target_width), "0"])
+        cmd.extend([str(src_path), "-o", str(tmp_path)])
     elif magick_bin:
         cmd = [
             magick_bin,
             str(src_path),
             "-auto-orient",
             "-strip",
-            "-resize",
-            f"{target_width}x>",
-            "-quality",
-            str(quality),
-            str(tmp_path),
         ]
+        if needs_resize:
+            cmd.extend(["-resize", f"{target_width}x>"])
+        cmd.extend(["-quality", str(quality), str(tmp_path)])
     else:
         cmd = [
             str(ffmpeg_bin),
@@ -279,7 +275,7 @@ def ensure_image_derivative(
             "-vf",
             f"scale='min({target_width},iw)':-2",
             "-q:v",
-            "3",
+            "2",
             str(tmp_path),
         ]
 
@@ -287,6 +283,10 @@ def ensure_image_derivative(
     if proc.returncode != 0 or not tmp_path.is_file() or tmp_path.stat().st_size == 0:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
+        return None
+    # When keeping native resolution, skip derivative only if it grew larger than the source file
+    if not needs_resize and tmp_path.stat().st_size >= src_path.stat().st_size:
+        tmp_path.unlink(missing_ok=True)
         return None
     tmp_path.replace(out_path)
     return out_path
@@ -592,8 +592,8 @@ def classify_library(
             if not isinstance(asset, dict):
                 continue
             url, exists = resolve(asset.get("file"))
-            preview_url = make_variant(asset.get("file"), PREVIEW_WIDTH, 84, url) if exists else ""
-            thumb_url = make_variant(asset.get("file"), THUMB_WIDTH, 80, url) if exists else ""
+            preview_url = make_variant(asset.get("file"), PREVIEW_WIDTH, 90, url) if exists else ""
+            thumb_url = make_variant(asset.get("file"), THUMB_WIDTH, 86, url) if exists else ""
             asset["src"] = url
             asset["preview_src"] = preview_url
             asset["thumb_src"] = thumb_url
@@ -632,8 +632,8 @@ def classify_library(
             clip_url, clip_ok = resolve(shot.get("clip"))
             hd_url, hd_ok = resolve(shot.get("hd_clip"))
             kf_url, kf_ok = resolve(shot.get("keyframe"))
-            kf_preview = make_variant(shot.get("keyframe"), PREVIEW_WIDTH, 84, kf_url) if kf_ok else ""
-            kf_thumb = make_variant(shot.get("keyframe"), THUMB_WIDTH, 80, kf_url) if kf_ok else ""
+            kf_preview = make_variant(shot.get("keyframe"), PREVIEW_WIDTH, 90, kf_url) if kf_ok else ""
+            kf_thumb = make_variant(shot.get("keyframe"), THUMB_WIDTH, 86, kf_url) if kf_ok else ""
             shot["clip_src"] = clip_url
             shot["hd_src"] = hd_url
             shot["keyframe_src"] = kf_url
@@ -662,11 +662,11 @@ def classify_library(
         cut["video_src"] = cut_video_url
         cut["cover_src"] = cut_cover_url
         cut["cover_preview_src"] = (
-            make_variant(cut_cover_raw, POSTER_PREVIEW_WIDTH, 86, cut_cover_url) if cut_cover_ok else ""
+            make_variant(cut_cover_raw, POSTER_PREVIEW_WIDTH, 90, cut_cover_url) if cut_cover_ok else ""
         )
         cut["qa_sheet_src"] = cut_qa_url
         cut["qa_sheet_preview_src"] = (
-            make_variant(cut.get("qa_sheet"), PREVIEW_WIDTH, 85, cut_qa_url) if cut_qa_ok else ""
+            make_variant(cut.get("qa_sheet"), PREVIEW_WIDTH, 90, cut_qa_url) if cut_qa_ok else ""
         )
 
         stems = cut.get("stems") if isinstance(cut.get("stems"), list) else []
@@ -690,18 +690,18 @@ def classify_library(
         delivery["video_src"] = del_video_url
         delivery["cover_src"] = del_cover_url
         delivery["cover_preview_src"] = (
-            make_variant(del_cover_raw, POSTER_PREVIEW_WIDTH, 86, del_cover_url) if del_cover_ok else ""
+            make_variant(del_cover_raw, POSTER_PREVIEW_WIDTH, 90, del_cover_url) if del_cover_ok else ""
         )
         delivery["qa_sheet_src"] = del_qa_url
         delivery["qa_sheet_preview_src"] = (
-            make_variant(del_qa_raw, PREVIEW_WIDTH, 85, del_qa_url) if del_qa_ok else ""
+            make_variant(del_qa_raw, PREVIEW_WIDTH, 90, del_qa_url) if del_qa_ok else ""
         )
         data["delivery"] = delivery
 
         poster_raw = raw.get("poster") or delivery.get("cover") or cut.get("cover")
         poster_url, poster_ok = resolve(poster_raw)
         poster_thumb_url = (
-            make_variant(poster_raw, POSTER_PREVIEW_WIDTH, 86, poster_url) if poster_ok else ""
+            make_variant(poster_raw, POSTER_PREVIEW_WIDTH, 90, poster_url) if poster_ok else ""
         )
         data["poster_src"] = poster_url
         data["poster_thumb_src"] = poster_thumb_url
@@ -711,8 +711,8 @@ def classify_library(
             "lookdev": len(assets) > 0 or assets_ready > 0,
             "casting": len(cast) > 0 or voices_ready > 0,
             "dailies": clips_ready > 0 or any(bool(s.get("clip") or s.get("hd_clip")) for s in shots if isinstance(s, dict)),
-            "mixing": cut_video_ok or stems_ready > 0 or cut_cover_ok or cut_qa_ok,
-            "mastering": del_video_ok or bool(delivery.get("ledger")) or cut_video_ok,
+            "mixing": cut_video_ok or stems_ready > 0 or cut_qa_ok,
+            "mastering": del_video_ok or del_cover_ok or bool(delivery.get("ledger")) or cut_video_ok,
         }
 
         issue_meta = raw.get("issue") if isinstance(raw.get("issue"), dict) else {}

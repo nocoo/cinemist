@@ -1260,9 +1260,6 @@
   align-items: center;
   justify-content: center;
 }
-.pack-thumb.portrait {
-  height: 220px;
-}
 .pack-thumb.landscape {
   aspect-ratio: 16 / 9;
 }
