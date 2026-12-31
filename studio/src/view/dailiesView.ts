@@ -37,7 +37,7 @@ export function renderDailiesSlateInner(
               ${
                 shot.keyframe_src
                   ? `<button class="ref-thumb kf-thumb" type="button" data-action="lightbox" data-src="${esc(shot.keyframe_src)}" data-cap="${esc(shot.id)} 分镜关键帧 · ${esc(shot.scene || "")}" data-meta="STORYBOARD KEYFRAME">
-                      <img src="${esc(shot.keyframe_src)}" alt="" />
+                      <img src="${esc(shot.keyframe_thumb_src || shot.keyframe_src)}" alt="" loading="lazy" decoding="async" />
                       <span>KEYFRAME</span>
                     </button>`
                   : ""
@@ -47,7 +47,7 @@ export function renderDailiesSlateInner(
                   (
                     rp,
                   ) => `<button class="ref-thumb" type="button" data-action="lightbox" data-src="${esc(rp.src)}" data-cap="${esc(shot.id)} 定妆母图对照 · ${esc(rp.id)}" data-meta="LOOKDEV ANCHOR">
-                    <img src="${esc(rp.src)}" alt="" />
+                    <img src="${esc(rp.thumb_src || rp.src)}" alt="" loading="lazy" decoding="async" />
                     <span>${esc(rp.id)}</span>
                   </button>`,
                 )
@@ -112,7 +112,7 @@ export function renderDailiesView(vm: ScreeningRoomViewModel): string {
                       (
                         rp,
                       ) => `<button class="ref-thumb" type="button" data-action="lightbox" data-src="${esc(rp.src)}" data-cap="${esc(s.id)} 定妆母图 · ${esc(rp.id)}">
-                        <img src="${esc(rp.src)}" alt="" /><span>${esc(rp.id)}</span>
+                        <img src="${esc(rp.thumb_src || rp.src)}" alt="" loading="lazy" decoding="async" /><span>${esc(rp.id)}</span>
                       </button>`,
                     )
                     .join("")}</div>`
@@ -154,7 +154,7 @@ export function renderDailiesView(vm: ScreeningRoomViewModel): string {
         s,
         idx,
       ) => `<button class="rail-item${idx === vm.selectedDailiesIdx ? " active" : ""}" type="button" data-action="select-dailies" data-idx="${idx}" data-rail-id="${esc(s.id)}">
-        ${s.keyframe_src || s.ref_previews?.[0]?.src ? `<img class="rail-thumb" src="${esc(s.keyframe_src || s.ref_previews?.[0]?.src)}" alt="" loading="lazy" />` : `<div class="rail-thumb empty"></div>`}
+        ${s.keyframe_thumb_src || s.keyframe_src || s.ref_previews?.[0]?.thumb_src || s.ref_previews?.[0]?.src ? `<img class="rail-thumb" src="${esc(s.keyframe_thumb_src || s.keyframe_src || s.ref_previews?.[0]?.thumb_src || s.ref_previews?.[0]?.src)}" alt="" loading="lazy" decoding="async" />` : `<div class="rail-thumb empty"></div>`}
         <div class="rail-info">
           <div class="rail-id">${esc(s.id)} · ${esc(s.duration || "")}S</div>
           <div class="rail-sub">${esc(s.scene || "")}</div>

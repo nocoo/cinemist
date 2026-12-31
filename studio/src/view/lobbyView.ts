@@ -66,8 +66,8 @@ function renderShowcaseCard(item: CatalogIssueSummary): string {
   return `<article class="issue-showcase corners">
     <button class="poster-stage" type="button" data-action="open-issue" data-issue="${esc(item.id)}" data-phase="script" aria-label="进入《${esc(item.title)}》审片室">
       ${
-        item.posterUrl
-          ? `<img class="poster-art" src="${esc(item.posterUrl)}" alt="《${esc(item.title)}》院线版竖版海报" />`
+        item.posterThumbUrl || item.posterUrl
+          ? `<img class="poster-art" src="${esc(item.posterThumbUrl || item.posterUrl)}" alt="《${esc(item.title)}》院线版竖版海报" decoding="async" />`
           : `<div class="poster-placeholder">
               <span class="cond">NO.${esc(item.issueNumber)}</span>
               <strong>《${esc(item.title)}》</strong>
@@ -183,8 +183,8 @@ function renderWallCard(item: CatalogIssueSummary, idx: number): string {
     <button class="wall-poster-btn" type="button" data-action="open-issue" data-issue="${esc(item.id)}" data-phase="script">
       <div class="wall-poster-frame">
         ${
-          item.posterUrl
-            ? `<img src="${esc(item.posterUrl)}" alt="《${esc(item.title)}》" loading="lazy" />`
+          item.posterThumbUrl || item.posterUrl
+            ? `<img src="${esc(item.posterThumbUrl || item.posterUrl)}" alt="《${esc(item.title)}》" loading="lazy" decoding="async" />`
             : `<div class="poster-placeholder"><span class="cond">NO.${esc(item.issueNumber)}</span><strong>《${esc(item.title)}》</strong></div>`
         }
         <span class="poster-issue-tag cond">NO.${esc(item.issueNumber)}</span>

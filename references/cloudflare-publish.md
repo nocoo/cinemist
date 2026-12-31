@@ -14,9 +14,9 @@
 
 | 去向 | 自动匹配的资产范围 | 说明 |
 |---|---|---|
-| **1. 上传 R2（CDN 托管）** | `project.json` 实际引用的 `keyframes/*`、`assets/*`、`voices/*`、`clips/*`、`output/{cover_3x4.jpg,qa_contact_sheet.jpg,*.mp4}`、`output/stems/*.wav` | R2 Key 为 `<prefix>/<issueId>/<relPath>`；单文件拦截 `> 300 MB`；SHA-256 增量跳传 + 失败自动重试；URL 自动带 `?v=<sha256[:8]>` 防 CDN 脏缓存 |
+| **1. 上传 R2（CDN 托管 + 多规格缩略图）** | `project.json` 实际引用的原图/视频/音频 + 自动生成的响应式 WebP 缩略图（`_thumbs/*__w320.webp` 供左侧栏/参考小图/分镜表；`_thumbs/*__w720.webp` 供 3:4 海报；`_thumbs/*__w960.webp` 供监看台/图墙/4×4 QA 表；灯箱点击直出原图） | R2 Key 为 `<prefix>/<issueId>/<relPath>`；缩略图缓存于 `<library>/.thumb-cache/` 不污染单期目录；SHA-256 增量跳传 + 失败自动重试；URL 自动带 `?v=<sha256[:8]>` |
 | **2. 写入 D1（SQLite）** | 自动运行 `cf d1 migrations apply` + 按期 `UPSERT` 到 `issues` 表（含 `sort_num` 排序索引、`summary_json`、`detail_json`、`content_sha256`） | 按 `content_sha256` 增量跳写；某期有新媒体或改文案时自动重新 upsert；默认不删远端旧行（显式传 `--prune-d1` 才清理） |
-| **3. 部署 Worker（SPA + API）** | Vite 静态产物（`index.html`、`assets/*.{js,css}`）+ `worker/index.ts`（`runWorkerFirst: ["/api/*"]` + `DB` D1 绑定 + Logs/Traces Observability） | Worker 体积恒定 `< 160 KB`，不随期数增长；无内置登录保护 |
+| **3. 部署 Worker（SPA + 只读 API）** | Vite 静态产物（`index.html`、`assets/*.{js,css}`）+ `worker/index.ts`（`runWorkerFirst: ["/api/*"]` + `DB` D1 绑定 + Logs/Traces Observability） | Worker 仅允许 `GET/HEAD`（写入一律 `405`），不写入 D1/R2；访问者可在浏览器本地自由试用编辑/签核并复制 Markdown 到剪贴板 |
 | **4. 仅留本地（自动排除）** | `production/**`、`audio/**`、`output/poster_3x4_master.png`、未引用废片、`project.json` 源文件、`.DS_Store` / `__pycache__` | 不占 R2、不暴露过程脚本与中间原轨 |
 
 ---

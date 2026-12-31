@@ -582,6 +582,54 @@ class MovieTest(unittest.TestCase):
         self.assertTrue(all(item.action == "upload" for item in plan_forced.r2_items))
         self.assertEqual(plan_forced.d1_records[0].action, "upsert")
 
+        # Real PNG/JPEG inputs should automatically produce responsive WebP/JPEG thumbnails
+        if shutil.which("ffmpeg") and (shutil.which("cwebp") or shutil.which("magick")):
+            real_lib = self.root / "real_img_lib"
+            real_ep = real_lib / "001-img"
+            for sub in ("keyframes", "assets", "output"):
+                (real_ep / sub).mkdir(parents=True)
+            movie.execute(
+                ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=blue:s=1600x900", "-frames:v", "1", str(real_ep / "keyframes/KF_01.png")]
+            )
+            movie.execute(
+                ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=green:s=1200x1600", "-frames:v", "1", str(real_ep / "output/cover_3x4.jpg")]
+            )
+            (real_ep / "project.json").write_text(
+                json.dumps(
+                    {
+                        "schema_version": "1.0",
+                        "id": "001-img",
+                        "title": "缩略图测试",
+                        "issue": {"number": "01", "date": "2026-12-31", "status": "preprod"},
+                        "logline": "测试响应式缩略图生成",
+                        "aspect": "16:9",
+                        "poster": "output/cover_3x4.jpg",
+                        "palette": [{"name": "Blue", "hex": "#1A2634"}],
+                        "shots": [{"id": "SHOT_01", "scene": "开场", "duration": 5, "action": "测试", "keyframe": "keyframes/KF_01.png"}],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            tplan = publish_cf.classify_library(
+                real_lib,
+                worker_name="demo-worker",
+                domain="studio.example.com",
+                r2_bucket="demo-bucket",
+                cdn_base="https://cdn.example.com",
+                r2_prefix="films",
+                d1_name="demo-db",
+                d1_id="00000000-0000-4000-8000-000000000001",
+            )
+            thumb_items = [i for i in tplan.r2_items if i.category == "thumbs"]
+            self.assertEqual(len(thumb_items), 3)  # KF w320 + KF w960 + poster w720
+            tsum = json.loads(tplan.d1_records[0].summary_json)
+            tdet = json.loads(tplan.d1_records[0].detail_json)["project"]
+            self.assertIn("_thumbs/output__cover_3x4__w720.webp", tsum["posterThumbUrl"])
+            self.assertIn("_thumbs/keyframes__KF_01__w960.webp", tdet["shots"][0]["keyframe_preview_src"])
+            self.assertIn("_thumbs/keyframes__KF_01__w320.webp", tdet["shots"][0]["keyframe_thumb_src"])
+            self.assertEqual(publish_cf.read_image_width(real_ep / "keyframes/KF_01.png"), 1600)
+            self.assertEqual(publish_cf.read_image_width(real_ep / "output/cover_3x4.jpg"), 1200)
+
 
 if __name__ == "__main__":
     unittest.main()

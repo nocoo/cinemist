@@ -82,7 +82,7 @@ export function renderLookdevView(vm: ScreeningRoomViewModel): string {
             <div class="media-wrap">
               ${
                 a.src
-                  ? `<img src="${esc(a.src)}" alt="${esc(a.id)}" loading="lazy" data-action="lightbox" data-src="${esc(a.src)}" data-cap="${esc(a.id)} · ${esc(a.role || "")}" data-meta="${esc(a.model || "")}" />`
+                  ? `<img src="${esc(a.preview_src || a.src)}" alt="${esc(a.id)}" loading="lazy" decoding="async" data-action="lightbox" data-src="${esc(a.src)}" data-cap="${esc(a.id)} · ${esc(a.role || "")}" data-meta="${esc(a.model || "")}" />`
                   : `<span class="mono muted">PENDING PLATE</span>`
               }
               ${renderOpticalGuide(vm.opticalGuideOn)}
@@ -106,7 +106,7 @@ export function renderLookdevView(vm: ScreeningRoomViewModel): string {
         a,
         idx,
       ) => `<button class="rail-item${idx === vm.selectedLookdevIdx ? " active" : ""}" type="button" data-action="select-lookdev" data-idx="${idx}" data-rail-id="${esc(a.id)}">
-        ${a.src ? `<img class="rail-thumb" src="${esc(a.src)}" alt="" loading="lazy" />` : `<div class="rail-thumb empty"></div>`}
+        ${a.thumb_src || a.src ? `<img class="rail-thumb" src="${esc(a.thumb_src || a.src)}" alt="" loading="lazy" decoding="async" />` : `<div class="rail-thumb empty"></div>`}
         <div class="rail-info">
           <div class="rail-id">${esc(a.id)}</div>
           <div class="rail-sub">${esc(a.role || "")}</div>
@@ -139,7 +139,7 @@ export function renderLookdevView(vm: ScreeningRoomViewModel): string {
           <div class="viewport-frame">
             ${
               active.src
-                ? `<img id="lookdevHeroImg" src="${esc(active.src)}" alt="${esc(active.id)}" data-action="lightbox" data-src="${esc(active.src)}" data-cap="${esc(active.id)} · ${esc(active.role || "")}" data-meta="${esc(active.model || "")}" />`
+                ? `<img id="lookdevHeroImg" src="${esc(active.preview_src || active.src)}" alt="${esc(active.id)}" decoding="async" data-action="lightbox" data-src="${esc(active.src)}" data-cap="${esc(active.id)} · ${esc(active.role || "")}" data-meta="${esc(active.model || "")}" />`
                 : `<span class="mono muted">PENDING PLATE</span>`
             }
             ${renderOpticalGuide(vm.opticalGuideOn)}

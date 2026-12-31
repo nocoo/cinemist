@@ -38,7 +38,7 @@ export function renderMixingView(vm: ScreeningRoomViewModel): string {
         ? `<article class="pack-card" data-card="COVER_3X4" data-decision="${esc(vm.getDecision("COVER_3X4", "mixing"))}">
             <div class="cell-head"><span>POSTER // 3:4 发行海报</span><code class="mono">ZOOM</code></div>
             <div class="pack-thumb portrait">
-              <img src="${esc(cut.cover_src)}" alt="3:4 海报" data-action="lightbox" data-src="${esc(cut.cover_src)}" data-cap="3:4 发行海报封面" data-meta="1080×1440" />
+              <img src="${esc(cut.cover_preview_src || cut.cover_src)}" alt="3:4 海报" loading="lazy" decoding="async" data-action="lightbox" data-src="${esc(cut.cover_src)}" data-cap="3:4 发行海报封面" data-meta="1200×1600" />
             </div>
             <input class="note-box" data-note="COVER_3X4" value="${esc(vm.getNote("COVER_3X4", "mixing"))}" placeholder="海报截帧、标题排版意见..." />
             ${renderDecisionDock(vm, "COVER_3X4", "mixing")}
@@ -50,7 +50,7 @@ export function renderMixingView(vm: ScreeningRoomViewModel): string {
         ? `<article class="pack-card" data-card="QA_SHEET" data-decision="${esc(vm.getDecision("QA_SHEET", "mixing"))}">
             <div class="cell-head"><span>CONTACT SHEET // 4×4 抽帧检视</span><code class="mono">16 FRAMES</code></div>
             <div class="pack-thumb landscape">
-              <img src="${esc(cut.qa_sheet_src)}" alt="4x4 抽帧检视表" data-action="lightbox" data-src="${esc(cut.qa_sheet_src)}" data-cap="全片 4×4 抽帧检视表" data-meta="CONTINUITY QA" />
+              <img src="${esc(cut.qa_sheet_preview_src || cut.qa_sheet_src)}" alt="4x4 抽帧检视表" loading="lazy" decoding="async" data-action="lightbox" data-src="${esc(cut.qa_sheet_src)}" data-cap="全片 4×4 抽帧检视表" data-meta="CONTINUITY QA" />
             </div>
             <input class="note-box" data-note="QA_SHEET" value="${esc(vm.getNote("QA_SHEET", "mixing"))}" placeholder="光色连贯性或尾卡核验意见..." />
             ${renderDecisionDock(vm, "QA_SHEET", "mixing")}

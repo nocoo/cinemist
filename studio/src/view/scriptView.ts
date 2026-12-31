@@ -104,7 +104,7 @@ export function renderScriptInspectorInner(
                   (
                     rp,
                   ) => `<button class="ref-thumb" type="button" data-action="lightbox" data-src="${esc(rp.src)}" data-cap="${esc(shot.id)} 关联母图 · ${esc(rp.id)}" data-meta="LOOKDEV ANCHOR">
-                    <img src="${esc(rp.src)}" alt="" /><span>${esc(rp.id)}</span>
+                    <img src="${esc(rp.thumb_src || rp.src)}" alt="" loading="lazy" decoding="async" /><span>${esc(rp.id)}</span>
                   </button>`,
                 )
                 .join("")}
@@ -184,7 +184,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
           s,
           idx,
         ) => `<button class="rail-item${idx === vm.selectedScriptIdx ? " active" : ""}" type="button" data-action="select-script" data-idx="${idx}" data-rail-id="${esc(s.id)}">
-          ${s.keyframe_src ? `<img class="rail-thumb" src="${esc(s.keyframe_src)}" alt="" loading="lazy" />` : `<div class="rail-thumb empty"></div>`}
+          ${s.keyframe_thumb_src || s.keyframe_src ? `<img class="rail-thumb" src="${esc(s.keyframe_thumb_src || s.keyframe_src)}" alt="" loading="lazy" decoding="async" />` : `<div class="rail-thumb empty"></div>`}
           <div class="rail-info">
             <div class="rail-id">${esc(s.id)} · ${esc(s.duration || "")}S</div>
             <div class="rail-sub">${esc(s.scene || "")}</div>
@@ -238,7 +238,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
             <div class="viewport-frame" id="scriptHeroFrame">
               ${
                 active.keyframe_src
-                  ? `<img id="scriptHeroImg" src="${esc(active.keyframe_src)}" alt="${esc(active.id)} 分镜关键帧" data-action="lightbox" data-src="${esc(active.keyframe_src)}" data-cap="${esc(active.id)} · ${esc(active.scene || "")} (分镜关键帧)" data-meta="${esc(active.shot_size || "")} · ${esc(active.camera || "")}" />`
+                  ? `<img id="scriptHeroImg" src="${esc(active.keyframe_preview_src || active.keyframe_src)}" alt="${esc(active.id)} 分镜关键帧" decoding="async" data-action="lightbox" data-src="${esc(active.keyframe_src)}" data-cap="${esc(active.id)} · ${esc(active.scene || "")} (分镜关键帧)" data-meta="${esc(active.shot_size || "")} · ${esc(active.camera || "")}" />`
                   : `<div class="keyframe-pending-hero mono muted">KEYFRAME PENDING // 分镜文字确认后生成关键帧</div>`
               }
               ${renderOpticalGuide(vm.opticalGuideOn)}
@@ -281,7 +281,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
             ${
               s.keyframe_src
                 ? `<button class="sheet-kf-btn" type="button" data-action="lightbox" data-src="${esc(s.keyframe_src)}" data-cap="${esc(s.id)} · ${esc(s.scene || "")} (分镜关键帧)" data-meta="${esc(s.shot_size || "")} · ${esc(s.camera || "")}">
-                    <img src="${esc(s.keyframe_src)}" alt="${esc(s.id)} Keyframe" loading="lazy" />
+                    <img src="${esc(s.keyframe_thumb_src || s.keyframe_preview_src || s.keyframe_src)}" alt="${esc(s.id)} Keyframe" loading="lazy" decoding="async" />
                   </button>`
                 : `<div class="sheet-kf-empty mono">待生图</div>`
             }
@@ -333,7 +333,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
       const dec = vm.getDecision(s.id, "script");
       const kfSlot = s.keyframe_src
         ? `<div class="media-wrap keyframe-slot">
-            <img src="${esc(s.keyframe_src)}" alt="${esc(s.id)} 分镜关键帧" loading="lazy" data-action="lightbox" data-src="${esc(s.keyframe_src)}" data-cap="${esc(s.id)} · ${esc(s.scene || "")} (分镜关键帧)" data-meta="${esc(s.shot_size || "")} · ${esc(s.camera || "")}" />
+            <img src="${esc(s.keyframe_preview_src || s.keyframe_src)}" alt="${esc(s.id)} 分镜关键帧" loading="lazy" decoding="async" data-action="lightbox" data-src="${esc(s.keyframe_src)}" data-cap="${esc(s.id)} · ${esc(s.scene || "")} (分镜关键帧)" data-meta="${esc(s.shot_size || "")} · ${esc(s.camera || "")}" />
             ${renderOpticalGuide(vm.opticalGuideOn)}
             <span class="kf-badge mono">KEYFRAME</span>
           </div>`

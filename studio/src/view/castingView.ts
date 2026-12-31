@@ -77,7 +77,7 @@ export function renderCastingView(vm: ScreeningRoomViewModel): string {
           <div class="card-body">
             ${
               m.avatar_src
-                ? `<div class="media-wrap"><img src="${esc(m.avatar_src)}" alt="${esc(m.character)}" loading="lazy" data-action="lightbox" data-src="${esc(m.avatar_src)}" data-cap="${esc(m.character)} · 定妆形象" /></div>`
+                ? `<div class="media-wrap"><img src="${esc(m.avatar_preview_src || m.avatar_src)}" alt="${esc(m.character)}" loading="lazy" decoding="async" data-action="lightbox" data-src="${esc(m.avatar_src)}" data-cap="${esc(m.character)} · 定妆形象" /></div>`
                 : ""
             }
             <div class="audition-quote">「${esc(m.sample_text || "暂无试音台词")}」</div>
@@ -105,7 +105,7 @@ export function renderCastingView(vm: ScreeningRoomViewModel): string {
         m,
         idx,
       ) => `<button class="rail-item${idx === vm.selectedCastingIdx ? " active" : ""}" type="button" data-action="select-casting" data-idx="${idx}" data-rail-id="${esc(m.id)}">
-        ${m.avatar_src ? `<img class="rail-thumb" src="${esc(m.avatar_src)}" alt="" loading="lazy" />` : `<div class="rail-thumb empty mono" style="display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--cyan);">VO</div>`}
+        ${m.avatar_thumb_src || m.avatar_src ? `<img class="rail-thumb" src="${esc(m.avatar_thumb_src || m.avatar_src)}" alt="" loading="lazy" decoding="async" />` : `<div class="rail-thumb empty mono" style="display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--cyan);">VO</div>`}
         <div class="rail-info">
           <div class="rail-id">${esc(m.character)}</div>
           <div class="rail-sub">${esc(m.voice || "声线待定")} · ${esc(m.role || "")}</div>
@@ -138,7 +138,7 @@ export function renderCastingView(vm: ScreeningRoomViewModel): string {
           ${
             active.avatar_src
               ? `<div class="casting-portrait-frame">
-                  <img src="${esc(active.avatar_src)}" alt="${esc(active.character)}" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
+                  <img src="${esc(active.avatar_preview_src || active.avatar_src)}" alt="${esc(active.character)}" decoding="async" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
                 </div>`
               : ""
           }

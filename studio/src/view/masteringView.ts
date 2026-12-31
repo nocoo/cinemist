@@ -76,11 +76,11 @@ export function renderMasteringView(vm: ScreeningRoomViewModel): string {
           ? `<article class="shot-card corners" data-card="COVER_3X4" data-decision="${esc(vm.getDecision("COVER_3X4", "mastering"))}">
               <div class="card-head">
                 <div class="card-id-wrap"><span class="card-code">KEY ART // 3:4</span><span class="card-title">最终发行海报封面</span></div>
-                <span class="card-tc mono">1080×1440 · CLICK TO ZOOM</span>
+                <span class="card-tc mono">1200×1600 · CLICK TO ZOOM</span>
               </div>
               <div class="card-body">
                 <div class="media-wrap portrait-tall">
-                  <img src="${esc(delivery.cover_src)}" alt="3:4 海报封面" data-action="lightbox" data-src="${esc(delivery.cover_src)}" data-cap="最终发行海报封面 (3:4)" data-meta="1080×1440" />
+                  <img src="${esc(delivery.cover_preview_src || delivery.cover_src)}" alt="3:4 海报封面" loading="lazy" decoding="async" data-action="lightbox" data-src="${esc(delivery.cover_src)}" data-cap="最终发行海报封面 (3:4)" data-meta="1200×1600" />
                 </div>
                 <input class="note-box" data-note="COVER_3X4" value="${esc(vm.getNote("COVER_3X4", "mastering"))}" placeholder="海报归档备注..." />
                 ${renderDecisionDock(vm, "COVER_3X4", "mastering")}
@@ -97,7 +97,7 @@ export function renderMasteringView(vm: ScreeningRoomViewModel): string {
               </div>
               <div class="card-body">
                 <div class="media-wrap">
-                  <img src="${esc(delivery.qa_sheet_src)}" alt="4x4 质检联系表" data-action="lightbox" data-src="${esc(delivery.qa_sheet_src)}" data-cap="全片 16 帧质检联系表 (4×4)" data-meta="CONTINUITY ARCHIVE" />
+                  <img src="${esc(delivery.qa_sheet_preview_src || delivery.qa_sheet_src)}" alt="4x4 质检联系表" loading="lazy" decoding="async" data-action="lightbox" data-src="${esc(delivery.qa_sheet_src)}" data-cap="全片 16 帧质检联系表 (4×4)" data-meta="CONTINUITY ARCHIVE" />
                 </div>
                 <input class="note-box" data-note="QA_SHEET" value="${esc(vm.getNote("QA_SHEET", "mastering"))}" placeholder="全片连贯性终审备注..." />
                 ${renderDecisionDock(vm, "QA_SHEET", "mastering")}

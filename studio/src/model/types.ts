@@ -23,6 +23,8 @@ export interface VoiceCastMember {
   voice_lock?: string;
   avatar_asset?: string;
   avatar_src?: string;
+  avatar_preview_src?: string;
+  avatar_thumb_src?: string;
   sample_text?: string;
   sample_audio?: string;
   sample_audio_src?: string;
@@ -46,6 +48,8 @@ export interface LookdevAsset {
   aspect?: string;
   file?: string;
   src?: string;
+  preview_src?: string;
+  thumb_src?: string;
   file_exists?: boolean;
   refs?: string[];
   prompt?: string;
@@ -54,6 +58,7 @@ export interface LookdevAsset {
 export interface ShotRefPreview {
   id: string;
   src: string;
+  thumb_src?: string;
 }
 
 export interface ShotItem {
@@ -75,6 +80,8 @@ export interface ShotItem {
   clip_src?: string;
   hd_src?: string;
   keyframe_src?: string;
+  keyframe_preview_src?: string;
+  keyframe_thumb_src?: string;
   trim_start?: number | string;
   trim_end?: number | string;
   xfade_after?: number | string;
@@ -85,6 +92,8 @@ export interface AudioStem {
   label?: string;
   file?: string;
   src?: string;
+  preview_src?: string;
+  thumb_src?: string;
   file_exists?: boolean;
 }
 
@@ -94,7 +103,9 @@ export interface CutBundle {
   qa_sheet?: string;
   video_src?: string;
   cover_src?: string;
+  cover_preview_src?: string;
   qa_sheet_src?: string;
+  qa_sheet_preview_src?: string;
   specs?: Record<string, string>;
   stems?: AudioStem[];
 }
@@ -105,7 +116,9 @@ export interface DeliveryBundle {
   qa_sheet?: string;
   video_src?: string;
   cover_src?: string;
+  cover_preview_src?: string;
   qa_sheet_src?: string;
+  qa_sheet_preview_src?: string;
   specs?: Record<string, string>;
   ledger?: Record<string, string>;
 }
@@ -127,6 +140,7 @@ export interface FilmProject {
   sound_design?: string;
   poster?: string;
   poster_src?: string;
+  poster_thumb_src?: string;
   modules?: ProjectModules;
   models?: Record<string, string>;
   palette?: PaletteSwatch[];
@@ -152,6 +166,7 @@ export interface CatalogIssueSummary {
   fps: number;
   dialogueMode: string;
   posterUrl: string;
+  posterThumbUrl?: string;
   models: Record<string, string>;
   palette: PaletteSwatch[];
   specs: Record<string, string>;

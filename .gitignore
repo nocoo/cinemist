@@ -12,4 +12,5 @@ studio/dist/
 studio/.cloudflare/
 .cf-publish.json
 .publish-state.json
+.thumb-cache/
 

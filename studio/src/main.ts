@@ -121,7 +121,7 @@ function bindStageMediaEvents(): void {
       center.innerHTML = `${
         active.avatar_src
           ? `<div class="casting-portrait-frame">
-              <img src="${esc(active.avatar_src)}" alt="${esc(active.character)}" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
+              <img src="${esc(active.avatar_preview_src || active.avatar_src)}" alt="${esc(active.character)}" decoding="async" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
             </div>`
           : ""
       }
@@ -348,7 +348,7 @@ function patchSelection(): void {
     if (frame) {
       frame.innerHTML = `${
         active.keyframe_src
-          ? `<img id="scriptHeroImg" src="${esc(active.keyframe_src)}" alt="${esc(active.id)} 分镜关键帧" data-action="lightbox" data-src="${esc(active.keyframe_src)}" data-cap="${esc(active.id)} · ${esc(active.scene || "")} (分镜关键帧)" data-meta="${esc(active.shot_size || "")} · ${esc(active.camera || "")}" />`
+          ? `<img id="scriptHeroImg" src="${esc(active.keyframe_preview_src || active.keyframe_src)}" alt="${esc(active.id)} 分镜关键帧" decoding="async" data-action="lightbox" data-src="${esc(active.keyframe_src)}" data-cap="${esc(active.id)} · ${esc(active.scene || "")} (分镜关键帧)" data-meta="${esc(active.shot_size || "")} · ${esc(active.camera || "")}" />`
           : `<div class="keyframe-pending-hero mono muted">KEYFRAME PENDING // 分镜文字确认后生成关键帧</div>`
       }${renderOpticalGuide(vm.opticalGuideOn)}`;
     }
@@ -399,7 +399,7 @@ function patchSelection(): void {
     if (code) code.textContent = active.id;
     if (role) role.textContent = active.role || "";
     if (img) {
-      img.src = active.src || "";
+      img.src = active.preview_src || active.src || "";
       img.alt = active.id;
       img.dataset.src = active.src || "";
       img.dataset.cap = `${active.id} · ${active.role || ""}`;
@@ -448,7 +448,7 @@ function patchSelection(): void {
       center.innerHTML = `${
         active.avatar_src
           ? `<div class="casting-portrait-frame">
-              <img src="${esc(active.avatar_src)}" alt="${esc(active.character)}" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
+              <img src="${esc(active.avatar_preview_src || active.avatar_src)}" alt="${esc(active.character)}" decoding="async" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
             </div>`
           : ""
       }
@@ -1053,66 +1053,6 @@ window.addEventListener("keydown", (ev) => {
   }
 
   // 6. Phase 04 Dailies Console: Up/Down = vertical reel queue, Left/Right = horizontal video seek
-  if (vm.activePhase === "casting" && vm.castingLayout === "console") {
-    const cast = vm.envelope?.project.cast ?? [];
-    const active = cast[vm.selectedCastingIdx];
-    if (!active) return;
-
-    const code = document.getElementById("castingHeroCode");
-    const ch = document.getElementById("castingHeroChar");
-    const meta = document.getElementById("castingHeroMeta");
-    const center = document.getElementById("castingCenter");
-    const inspector = document.getElementById("castingInspector");
-
-    if (code) code.textContent = active.id;
-    if (ch) ch.textContent = active.character;
-    if (meta) {
-      meta.textContent = `${active.voice || ""} · ${active.model || "Gemini 3.8 Flash TTS"}`;
-    }
-    if (center) {
-      const soundDesign = vm.envelope?.project.sound_design;
-      center.innerHTML = `${
-        active.avatar_src
-          ? `<div class="casting-portrait-frame">
-              <img src="${esc(active.avatar_src)}" alt="${esc(active.character)}" data-action="lightbox" data-src="${esc(active.avatar_src)}" data-cap="${esc(active.character)} · 定妆参考" />
-            </div>`
-          : ""
-      }
-      <div class="casting-audition-deck">
-        <div class="cell-head"><span>AUDITION LINE // 试音样条台词</span><code class="mono">${active.polyphone_checked ? "POLYPHONE CLEAR" : "CHECK POLYPHONES"}</code></div>
-        <blockquote class="audition-quote hero">「${esc(active.sample_text || "暂无试音样条文本")}」</blockquote>
-        <div class="stem-card hero-stem" data-stem-card="${esc(active.id)}">
-          <div class="stem-top">
-            <span class="stem-label">${esc(active.role || active.character)} · ${esc(active.voice || "VOICE")}</span>
-            <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          </div>
-          ${
-            active.sample_audio_src
-              ? `<audio id="castingAudio" src="${esc(active.sample_audio_src)}" controls preload="metadata" data-stem-audio="${esc(active.id)}"></audio>`
-              : `<div class="mono muted" style="padding:8px 0;">PENDING AUDITION WAV // 待生成试音样条</div>`
-          }
-        </div>
-        ${soundDesign ? `<div class="slate-sub"><b>全片声音架构：</b>${esc(soundDesign)}</div>` : ""}
-      </div>`;
-      bindStageMediaEvents();
-    }
-    if (inspector) {
-      inspector.innerHTML = renderCastingInspectorInner(vm, active);
-    }
-    for (const item of document.querySelectorAll<HTMLElement>(
-      "#castingRail .rail-item",
-    )) {
-      const idx = Number(item.dataset.idx);
-      const isAct = idx === vm.selectedCastingIdx;
-      item.classList.toggle("active", isAct);
-      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-    const counter = document.querySelector(".pane-rail .pane-head code");
-    if (counter)
-      counter.textContent = `${vm.selectedCastingIdx + 1}/${cast.length}`;
-    return;
-  }
-
   if (vm.activePhase === "dailies" && vm.dailiesLayout === "console") {
     const player = document.getElementById(
       "dailiesPlayer",

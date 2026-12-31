@@ -27,6 +27,8 @@ import hashlib
 import json
 import mimetypes
 import os
+import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -42,7 +44,17 @@ STUDIO_DIR = Path(__file__).resolve().parents[1] / "studio"
 MIGRATIONS_DIR = STUDIO_DIR / "migrations"
 CONFIG_FILENAME = ".cf-publish.json"
 STATE_FILENAME = ".publish-state.json"
+THUMB_CACHE_DIRNAME = ".thumb-cache"
 MAX_R2_SINGLE_PUT_BYTES = 300 * 1024 * 1024  # cf r2 objects put ceiling (300 MB)
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+# Responsive WebP derivative specs per UI slot (2x Retina targets):
+# - thumb (320w): 56x32 rail items, 44x25 ref compare buttons, 120x68 script table
+# - preview (960w): 16:9 console hero monitors, wall cards, 4x4 QA contact sheet
+# - poster (720w): 3:4 theatrical posters in lobby showcase, poster wall, mixing & mastering
+THUMB_WIDTH = 320
+PREVIEW_WIDTH = 960
+POSTER_PREVIEW_WIDTH = 720
 
 MIME_OVERRIDES: dict[str, str] = {
     ".aac": "audio/aac",
@@ -162,6 +174,172 @@ def sha256_file(path: Path) -> str:
 
 def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def read_image_width(path: Path) -> int | None:
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(32)
+            if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n":
+                return struct.unpack(">I", head[16:20])[0]
+            if len(head) >= 2 and head[:2] == b"\xff\xd8":
+                fh.seek(2)
+                while True:
+                    marker_prefix = fh.read(1)
+                    if not marker_prefix:
+                        return None
+                    if marker_prefix != b"\xff":
+                        continue
+                    marker = fh.read(1)
+                    while marker == b"\xff":
+                        marker = fh.read(1)
+                    if not marker:
+                        return None
+                    code = marker[0]
+                    if code in (0xD8, 0xD9, 0x01) or (0xD0 <= code <= 0xD7):
+                        continue
+                    seg_len_raw = fh.read(2)
+                    if len(seg_len_raw) < 2:
+                        return None
+                    seg_len = struct.unpack(">H", seg_len_raw)[0]
+                    if code in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                        sof = fh.read(5)
+                        if len(sof) < 5:
+                            return None
+                        return struct.unpack(">H", sof[3:5])[0]
+                    fh.seek(max(0, seg_len - 2), os.SEEK_CUR)
+    except OSError:
+        return None
+    return None
+
+
+def ensure_image_derivative(
+    src_path: Path,
+    src_sha256: str,
+    cache_root: Path,
+    issue_id: str,
+    target_width: int,
+    quality: int,
+) -> Path | None:
+    if src_path.suffix.lower() not in IMAGE_EXTS:
+        return None
+
+    cwebp_bin = shutil.which("cwebp")
+    magick_bin = shutil.which("magick")
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if not (cwebp_bin or magick_bin or ffmpeg_bin):
+        return None
+
+    ext = ".webp" if (cwebp_bin or magick_bin) else ".jpg"
+    out_dir = cache_root / issue_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{src_sha256[:12]}-w{target_width}-q{quality}{ext}"
+    if out_path.is_file() and out_path.stat().st_size > 0:
+        return out_path
+
+    actual_w = read_image_width(src_path)
+    resize_w = min(actual_w, target_width) if actual_w else target_width
+    tmp_path = out_path.with_name(f".{out_path.name}.tmp{ext}")
+
+    if cwebp_bin:
+        cmd = [
+            cwebp_bin,
+            "-quiet",
+            "-mt",
+            "-q",
+            str(quality),
+            "-resize",
+            str(resize_w),
+            "0",
+            str(src_path),
+            "-o",
+            str(tmp_path),
+        ]
+    elif magick_bin:
+        cmd = [
+            magick_bin,
+            str(src_path),
+            "-auto-orient",
+            "-strip",
+            "-resize",
+            f"{target_width}x>",
+            "-quality",
+            str(quality),
+            str(tmp_path),
+        ]
+    else:
+        cmd = [
+            str(ffmpeg_bin),
+            "-v",
+            "error",
+            "-y",
+            "-i",
+            str(src_path),
+            "-vf",
+            f"scale='min({target_width},iw)':-2",
+            "-q:v",
+            "3",
+            str(tmp_path),
+        ]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0 or not tmp_path.is_file() or tmp_path.stat().st_size == 0:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        return None
+    tmp_path.replace(out_path)
+    return out_path
+
+
+def _register_thumb_variant(
+    src_item: R2MediaItem,
+    cache_root: Path,
+    cdn_base: str,
+    r2_prefix: str,
+    target_width: int,
+    quality: int,
+    thumbs_collected: dict[str, R2MediaItem],
+) -> str:
+    src_path = Path(src_item.abs_path)
+    out_path = ensure_image_derivative(
+        src_path,
+        src_item.sha256,
+        cache_root,
+        src_item.issue_id,
+        target_width,
+        quality,
+    )
+    if out_path is None:
+        return src_item.cdn_url
+
+    rel_stem = Path(src_item.rel_path).with_suffix("").as_posix().replace("/", "__")
+    thumb_rel = f"_thumbs/{rel_stem}__w{target_width}{out_path.suffix}"
+    if thumb_rel in thumbs_collected:
+        return thumbs_collected[thumb_rel].cdn_url
+
+    digest = sha256_file(out_path)
+    size_bytes = out_path.stat().st_size
+    prefix_clean = r2_prefix.strip("/")
+    r2_key = (
+        f"{prefix_clean}/{src_item.issue_id}/{thumb_rel}"
+        if prefix_clean
+        else f"{src_item.issue_id}/{thumb_rel}"
+    )
+    encoded_key = encode_rel_posix(r2_key)
+    cdn_url = f"{cdn_base.rstrip('/')}/{encoded_key}?v={digest[:8]}"
+
+    thumbs_collected[thumb_rel] = R2MediaItem(
+        issue_id=src_item.issue_id,
+        rel_path=thumb_rel,
+        abs_path=str(out_path),
+        r2_key=r2_key,
+        cdn_url=cdn_url,
+        content_type=guess_mime(out_path),
+        size_bytes=size_bytes,
+        sha256=digest,
+        category="thumbs",
+    )
+    return cdn_url
 
 
 def guess_mime(path: Path) -> str:
@@ -311,6 +489,7 @@ def classify_library(
     d1_id: str = "",
     force_r2: bool = False,
     force_d1: bool = False,
+    generate_thumbs: bool = True,
 ) -> PublishPlan:
     resolved_root = library_root.expanduser().resolve()
     issue_dirs = discover_issue_dirs(resolved_root)
@@ -321,6 +500,7 @@ def classify_library(
     bucket_state: dict[str, dict[str, Any]] = state.get("buckets", {}).get(r2_bucket, {})
     d1_state_key = d1_id or d1_name
     d1_state: dict[str, dict[str, Any]] = state.get("d1", {}).get(d1_state_key, {})
+    thumb_cache_root = resolved_root / THUMB_CACHE_DIRNAME
 
     all_r2: list[R2MediaItem] = []
     all_d1: list[D1IssueRecord] = []
@@ -338,23 +518,53 @@ def classify_library(
         data["id"] = issue_id
 
         collected: dict[str, R2MediaItem] = {}
+        thumbs_collected: dict[str, R2MediaItem] = {}
 
         def resolve(path_val: Any) -> tuple[str, bool]:
             return _resolve_issue_media(issue_dir, issue_id, path_val, cdn_base, r2_prefix, collected)
 
+        def make_variant(path_val: Any, width: int, quality: int, fallback_url: str) -> str:
+            if not generate_thumbs or not fallback_url or not isinstance(path_val, str):
+                return fallback_url
+            errs: list[str] = []
+            resolved_p = check_isolated_path(path_val, issue_dir, "thumb", errs)
+            if errs or resolved_p is None:
+                return fallback_url
+            rel_posix = resolved_p.relative_to(issue_dir.resolve()).as_posix()
+            src_item = collected.get(rel_posix)
+            if src_item is None:
+                return fallback_url
+            return _register_thumb_variant(
+                src_item,
+                thumb_cache_root,
+                cdn_base,
+                r2_prefix,
+                width,
+                quality,
+                thumbs_collected,
+            )
+
         assets = data.get("assets") if isinstance(data.get("assets"), list) else []
-        asset_url_map: dict[str, str] = {}
+        asset_url_map: dict[str, dict[str, str]] = {}
         assets_ready = 0
         for asset in assets:
             if not isinstance(asset, dict):
                 continue
             url, exists = resolve(asset.get("file"))
+            preview_url = make_variant(asset.get("file"), PREVIEW_WIDTH, 84, url) if exists else ""
+            thumb_url = make_variant(asset.get("file"), THUMB_WIDTH, 80, url) if exists else ""
             asset["src"] = url
+            asset["preview_src"] = preview_url
+            asset["thumb_src"] = thumb_url
             asset["file_exists"] = exists
             if exists:
                 assets_ready += 1
             if isinstance(asset.get("id"), str) and url:
-                asset_url_map[asset["id"]] = url
+                asset_url_map[asset["id"]] = {
+                    "src": url,
+                    "preview_src": preview_url,
+                    "thumb_src": thumb_url,
+                }
 
         cast = data.get("cast") if isinstance(data.get("cast"), list) else []
         voices_ready = 0
@@ -367,7 +577,10 @@ def classify_library(
             if exists:
                 voices_ready += 1
             av_id = member.get("avatar_asset") if isinstance(member.get("avatar_asset"), str) else ""
-            member["avatar_src"] = asset_url_map.get(av_id, "") if av_id else ""
+            av_entry = asset_url_map.get(av_id) if av_id else None
+            member["avatar_src"] = av_entry["src"] if av_entry else ""
+            member["avatar_preview_src"] = av_entry["preview_src"] if av_entry else ""
+            member["avatar_thumb_src"] = av_entry["thumb_src"] if av_entry else ""
 
         shots = data.get("shots") if isinstance(data.get("shots"), list) else []
         clips_ready = 0
@@ -378,27 +591,42 @@ def classify_library(
             clip_url, clip_ok = resolve(shot.get("clip"))
             hd_url, hd_ok = resolve(shot.get("hd_clip"))
             kf_url, kf_ok = resolve(shot.get("keyframe"))
+            kf_preview = make_variant(shot.get("keyframe"), PREVIEW_WIDTH, 84, kf_url) if kf_ok else ""
+            kf_thumb = make_variant(shot.get("keyframe"), THUMB_WIDTH, 80, kf_url) if kf_ok else ""
             shot["clip_src"] = clip_url
             shot["hd_src"] = hd_url
             shot["keyframe_src"] = kf_url
+            shot["keyframe_preview_src"] = kf_preview
+            shot["keyframe_thumb_src"] = kf_thumb
             if clip_ok or hd_ok:
                 clips_ready += 1
             if kf_ok:
                 keyframes_ready += 1
             refs = shot.get("refs") if isinstance(shot.get("refs"), list) else []
             shot["ref_previews"] = [
-                {"id": ref_id, "src": asset_url_map[ref_id]}
+                {
+                    "id": ref_id,
+                    "src": asset_url_map[ref_id]["src"],
+                    "thumb_src": asset_url_map[ref_id]["thumb_src"],
+                }
                 for ref_id in refs
                 if isinstance(ref_id, str) and ref_id in asset_url_map
             ]
 
         cut = data.get("cut") if isinstance(data.get("cut"), dict) else {}
         cut_video_url, cut_video_ok = resolve(cut.get("video"))
-        cut_cover_url, cut_cover_ok = resolve(cut.get("cover") or raw.get("poster"))
+        cut_cover_raw = cut.get("cover") or raw.get("poster")
+        cut_cover_url, cut_cover_ok = resolve(cut_cover_raw)
         cut_qa_url, cut_qa_ok = resolve(cut.get("qa_sheet"))
         cut["video_src"] = cut_video_url
         cut["cover_src"] = cut_cover_url
+        cut["cover_preview_src"] = (
+            make_variant(cut_cover_raw, POSTER_PREVIEW_WIDTH, 86, cut_cover_url) if cut_cover_ok else ""
+        )
         cut["qa_sheet_src"] = cut_qa_url
+        cut["qa_sheet_preview_src"] = (
+            make_variant(cut.get("qa_sheet"), PREVIEW_WIDTH, 85, cut_qa_url) if cut_qa_ok else ""
+        )
 
         stems = cut.get("stems") if isinstance(cut.get("stems"), list) else []
         stems_ready = 0
@@ -414,15 +642,28 @@ def classify_library(
 
         delivery = data.get("delivery") if isinstance(data.get("delivery"), dict) else {}
         del_video_url, del_video_ok = resolve(delivery.get("video") or cut.get("video"))
-        del_cover_url, _ = resolve(delivery.get("cover") or raw.get("poster") or cut.get("cover"))
-        del_qa_url, _ = resolve(delivery.get("qa_sheet") or cut.get("qa_sheet"))
+        del_cover_raw = delivery.get("cover") or raw.get("poster") or cut.get("cover")
+        del_cover_url, del_cover_ok = resolve(del_cover_raw)
+        del_qa_raw = delivery.get("qa_sheet") or cut.get("qa_sheet")
+        del_qa_url, del_qa_ok = resolve(del_qa_raw)
         delivery["video_src"] = del_video_url
         delivery["cover_src"] = del_cover_url
+        delivery["cover_preview_src"] = (
+            make_variant(del_cover_raw, POSTER_PREVIEW_WIDTH, 86, del_cover_url) if del_cover_ok else ""
+        )
         delivery["qa_sheet_src"] = del_qa_url
+        delivery["qa_sheet_preview_src"] = (
+            make_variant(del_qa_raw, PREVIEW_WIDTH, 85, del_qa_url) if del_qa_ok else ""
+        )
         data["delivery"] = delivery
 
-        poster_url, _ = resolve(raw.get("poster") or delivery.get("cover") or cut.get("cover"))
+        poster_raw = raw.get("poster") or delivery.get("cover") or cut.get("cover")
+        poster_url, poster_ok = resolve(poster_raw)
+        poster_thumb_url = (
+            make_variant(poster_raw, POSTER_PREVIEW_WIDTH, 86, poster_url) if poster_ok else ""
+        )
         data["poster_src"] = poster_url
+        data["poster_thumb_src"] = poster_thumb_url
 
         availability = {
             "script": len(shots) > 0 or bool(data.get("logline") or data.get("intent")),
@@ -461,6 +702,7 @@ def classify_library(
             "fps": raw.get("fps") if isinstance(raw.get("fps"), (int, float)) else 24,
             "dialogueMode": raw.get("dialogue_mode") or "",
             "posterUrl": poster_url,
+            "posterThumbUrl": poster_thumb_url,
             "models": raw.get("models") if isinstance(raw.get("models"), dict) else {},
             "palette": raw.get("palette") if isinstance(raw.get("palette"), list) else [],
             "specs": specs,
@@ -519,9 +761,10 @@ def classify_library(
             )
         )
 
-        # Mark incremental R2 upload vs skip using SHA-256 publish state
-        for rel_posix in sorted(collected.keys()):
-            item = collected[rel_posix]
+        # Mark incremental R2 upload vs skip using SHA-256 publish state (originals + generated WebP thumbs)
+        combined_r2 = {**collected, **thumbs_collected}
+        for rel_posix in sorted(combined_r2.keys()):
+            item = combined_r2[rel_posix]
             prev = bucket_state.get(item.r2_key)
             if (
                 not force_r2
@@ -985,6 +1228,7 @@ def main() -> None:
     parser.add_argument("--skip-worker", action="store_true", help="Skip Worker build & deploy")
     parser.add_argument("--force-r2", action="store_true", help="Re-upload all R2 media, ignoring SHA-256 sync cache")
     parser.add_argument("--force-d1", action="store_true", help="Re-upsert all D1 rows, ignoring SHA-256 sync cache")
+    parser.add_argument("--no-thumbs", action="store_true", help="Skip generating responsive WebP thumbnails")
     parser.add_argument("--prune-d1", action="store_true", help="Delete D1 issue rows absent from this library directory")
     parser.add_argument("--skip-validate", action="store_true", help="Skip validate_issue.py gate before publishing")
     parser.add_argument("--concurrency", type=int, default=2, help="Parallel R2 uploads via cf CLI (default: 2)")
@@ -1031,6 +1275,7 @@ def main() -> None:
         d1_id=d1_id,
         force_r2=args.force_r2,
         force_d1=args.force_d1,
+        generate_thumbs=not args.no_thumbs,
     )
 
     if not args.as_json:
