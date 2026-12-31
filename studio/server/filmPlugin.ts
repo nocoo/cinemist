@@ -521,7 +521,10 @@ function attachLibraryMiddleware(
       return;
     }
 
-    if (urlObj.pathname === "/api/catalog") {
+    if (
+      urlObj.pathname === "/api/catalog" ||
+      urlObj.pathname === "/api/catalog.json"
+    ) {
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
       try {
@@ -537,7 +540,10 @@ function attachLibraryMiddleware(
     if (urlObj.pathname.startsWith("/api/issues/")) {
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
-      const rawId = urlObj.pathname.slice("/api/issues/".length);
+      const rawSegment = urlObj.pathname.slice("/api/issues/".length);
+      const rawId = rawSegment.endsWith(".json")
+        ? rawSegment.slice(0, -".json".length)
+        : rawSegment;
       let issueId: string;
       try {
         issueId = decodeURIComponent(rawId);

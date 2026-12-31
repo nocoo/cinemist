@@ -51,7 +51,8 @@ export function renderSyncBadge(vm: ScreeningRoomViewModel): string {
   if (vm.syncState === "updated") {
     return `<span class="live-dot ok"></span><b>LIVE SYNC · 已热更新</b>`;
   }
-  return `<span class="live-dot"></span><b>DI SCREENING STUDIO · LIVE</b>`;
+  const modeTag = import.meta.hot ? "LIVE" : "ONLINE";
+  return `<span class="live-dot"></span><b>DI SCREENING STUDIO · ${modeTag}</b>`;
 }
 
 export function renderKbdHint(vm: ScreeningRoomViewModel): string {

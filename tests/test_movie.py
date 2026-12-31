@@ -17,6 +17,7 @@ import extract_last_frame
 import init_issue
 import movie
 import package
+import publish_cf
 import review
 import validate_issue
 
@@ -397,6 +398,146 @@ class MovieTest(unittest.TestCase):
         self.assertEqual(report["issue_count"], 2)
         nums = sorted(item["issue_number"] for item in report["issues"])
         self.assertEqual(nums, ["01", "02"])
+
+    def test_publish_cf_classifier_and_incremental_state(self):
+        lib = self.root / "publish_lib"
+        ep = lib / "001-demo"
+        for sub in ("keyframes", "assets", "voices", "clips", "audio", "output/stems", "production"):
+            (ep / sub).mkdir(parents=True)
+
+        (ep / "keyframes/KF_SHOT_01.png").write_bytes(b"kf-bytes")
+        (ep / "assets/CHAR_01.jpg").write_bytes(b"asset-bytes")
+        (ep / "voices/VOICE_01.wav").write_bytes(b"voice-bytes")
+        (ep / "clips/SHOT_01.mp4").write_bytes(b"clip-bytes")
+        (ep / "clips/SHOT_01_unused_take.mp4").write_bytes(b"unused-take")
+        (ep / "audio/raw_score.wav").write_bytes(b"raw-audio")
+        (ep / "output/master.mp4").write_bytes(b"master-bytes")
+        (ep / "output/cover_3x4.jpg").write_bytes(b"cover-bytes")
+        (ep / "output/poster_3x4_master.png").write_bytes(b"lossless-poster")
+        (ep / "output/qa_contact_sheet.jpg").write_bytes(b"qa-bytes")
+        (ep / "output/stems/mix.wav").write_bytes(b"mix-bytes")
+        (ep / "production/build.py").write_text("print('local')", encoding="utf-8")
+
+        manifest = {
+            "schema_version": "1.0",
+            "id": "001-demo",
+            "title": "云端发布测试",
+            "issue": {"number": "01", "date": "2026-12-31", "status": "mastered"},
+            "logline": "测试 R2 与 Worker 自动分类",
+            "aspect": "16:9",
+            "fps": 24,
+            "poster": "output/cover_3x4.jpg",
+            "palette": [{"name": "Night", "hex": "#1A2634"}],
+            "assets": [{"id": "CHAR_01", "role": "主角", "file": "assets/CHAR_01.jpg"}],
+            "cast": [
+                {
+                    "id": "VOICE_01",
+                    "character": "主角",
+                    "avatar_asset": "CHAR_01",
+                    "sample_audio": "voices/VOICE_01.wav",
+                }
+            ],
+            "shots": [
+                {
+                    "id": "SHOT_01",
+                    "scene": "开场",
+                    "duration": 6,
+                    "action": "步入古寺",
+                    "keyframe": "keyframes/KF_SHOT_01.png",
+                    "refs": ["CHAR_01"],
+                    "clip": "clips/SHOT_01.mp4",
+                }
+            ],
+            "cut": {
+                "video": "output/master.mp4",
+                "cover": "output/cover_3x4.jpg",
+                "qa_sheet": "output/qa_contact_sheet.jpg",
+                "stems": [{"id": "mix", "label": "总混音", "file": "output/stems/mix.wav"}],
+            },
+            "delivery": {
+                "video": "output/master.mp4",
+                "cover": "output/cover_3x4.jpg",
+                "qa_sheet": "output/qa_contact_sheet.jpg",
+            },
+        }
+        (ep / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        plan = publish_cf.classify_library(
+            lib,
+            worker_name="demo-worker",
+            domain="studio.example.com",
+            r2_bucket="demo-bucket",
+            cdn_base="https://cdn.example.com",
+            r2_prefix="films",
+        )
+
+        r2_rels = sorted(item.rel_path for item in plan.r2_items)
+        self.assertEqual(
+            r2_rels,
+            [
+                "assets/CHAR_01.jpg",
+                "clips/SHOT_01.mp4",
+                "keyframes/KF_SHOT_01.png",
+                "output/cover_3x4.jpg",
+                "output/master.mp4",
+                "output/qa_contact_sheet.jpg",
+                "output/stems/mix.wav",
+                "voices/VOICE_01.wav",
+            ],
+        )
+        self.assertTrue(all(item.action == "upload" for item in plan.r2_items))
+
+        excluded_rels = {item.rel_path: item.reason for item in plan.excluded_items}
+        self.assertIn("audio/raw_score.wav", excluded_rels)
+        self.assertIn("output/poster_3x4_master.png", excluded_rels)
+        self.assertIn("production/build.py", excluded_rels)
+        self.assertIn("clips/SHOT_01_unused_take.mp4", excluded_rels)
+        self.assertIn("project.json", excluded_rels)
+
+        summary = plan.catalog_payload["issues"][0]
+        self.assertTrue(summary["posterUrl"].startswith("https://cdn.example.com/films/001-demo/output/cover_3x4.jpg?v="))
+        detail = plan.issue_payloads["001-demo"]["project"]
+        self.assertTrue(detail["shots"][0]["keyframe_src"].startswith("https://cdn.example.com/films/001-demo/keyframes/KF_SHOT_01.png?v="))
+        self.assertTrue(detail["cast"][0]["sample_audio_src"].startswith("https://cdn.example.com/films/001-demo/voices/VOICE_01.wav?v="))
+        self.assertTrue(detail["cast"][0]["avatar_src"].startswith("https://cdn.example.com/films/001-demo/assets/CHAR_01.jpg?v="))
+
+        # Incremental SHA-256 sync state should skip unchanged files and re-upload modified ones
+        publish_cf.save_publish_state(
+            lib,
+            {
+                "version": 1,
+                "buckets": {
+                    "demo-bucket": {
+                        item.r2_key: {"sha256": item.sha256, "size_bytes": item.size_bytes}
+                        for item in plan.r2_items
+                    }
+                },
+            },
+        )
+        (ep / "clips/SHOT_01.mp4").write_bytes(b"clip-bytes-v2")
+        plan2 = publish_cf.classify_library(
+            lib,
+            worker_name="demo-worker",
+            domain="studio.example.com",
+            r2_bucket="demo-bucket",
+            cdn_base="https://cdn.example.com",
+            r2_prefix="films",
+        )
+        by_rel = {item.rel_path: item.action for item in plan2.r2_items}
+        self.assertEqual(by_rel["clips/SHOT_01.mp4"], "upload")
+        self.assertEqual(by_rel["assets/CHAR_01.jpg"], "skip")
+        self.assertEqual(sum(1 for a in by_rel.values() if a == "upload"), 1)
+
+        plan_forced = publish_cf.classify_library(
+            lib,
+            worker_name="demo-worker",
+            domain="studio.example.com",
+            r2_bucket="demo-bucket",
+            cdn_base="https://cdn.example.com",
+            r2_prefix="films",
+            force_r2=True,
+        )
+        self.assertTrue(all(item.action == "upload" for item in plan_forced.r2_items))
 
 
 if __name__ == "__main__":

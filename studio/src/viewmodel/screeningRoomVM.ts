@@ -170,7 +170,7 @@ export class ScreeningRoomViewModel {
       this.emit("sync");
     }
     try {
-      const res = await fetch(`/api/catalog?t=${Date.now()}`, {
+      const res = await fetch("/api/catalog.json", {
         cache: "no-store",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
@@ -202,12 +202,9 @@ export class ScreeningRoomViewModel {
   }
 
   async fetchIssue(issueId: string, isHotUpdate: boolean): Promise<void> {
-    const res = await fetch(
-      `/api/issues/${encodeURIComponent(issueId)}?t=${Date.now()}`,
-      {
-        cache: "no-store",
-      },
-    );
+    const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}.json`, {
+      cache: "no-store",
+    });
     if (!res.ok) {
       this.route = "lobby";
       this.activeIssueId = null;

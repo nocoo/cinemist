@@ -1,5 +1,5 @@
 [fmt]
-ignorePatterns = ["bun.lock", "dist/**"]
+ignorePatterns = ["bun.lock", "dist/**", ".cloudflare/**", "public/api/**"]
 
 [lint]
 typeAware = false

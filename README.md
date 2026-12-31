@@ -12,7 +12,7 @@
 
 ### 1. 多期剧目放映厅 + 轻量 Vite 动态 DI 审片室（单 JSON 驱动，零重复 HTML）
 
-告别“每做一期手写一套长得差不多但又不完全一样的 HTML”。`movie-maker` 内置基于 **Bun + Vite 6 + TypeScript（MVVM 架构，产物 ~21 KB gzip）** 的满屏自适应 **DI 放映厅与审片控制台（`studio/`）**：
+告别“每做一期手写一套长得差不多但又不完全一样的 HTML”。`movie-maker` 内置基于 **Bun + Vite 7 + TypeScript（MVVM 架构，产物 ~26 KB gzip）** 的满屏自适应 **DI 放映厅与审片控制台（`studio/`）**，同时支持本地实时热更新审片与 **Cloudflare Workers + R2 一键手动发布（零 D1）**：
 
 - **外层「剧目放映厅」（Multi-Issue Repertoire Hall）**：自动扫描片库目录下所有独立的 `<issue>/project.json`，以 **3:4 院线级竖版海报** 展映每一期短片，一屏展示期号、制片日期、状态、片长、分辨率、帧率、响度、色彩脚本、使用模型与台账，支持「剧目展映 / 海报墙」切换、状态筛选与检索；**点击海报即可进入当期全流程 DI 审片室**。
 - **单期独立隔离 + 实时热更新（HMR）**：每一期资源严格隔离在自己的目录（`assets/`、`clips/`、`audio/`、`output/`），服务端按 `/media/<issueId>/*` 独立流式传输（支持 HTTP `Range` 拖动无卡顿），磁盘更新 `project.json` 或新素材时网页自动热刷新。
@@ -24,6 +24,7 @@
   5. **05 精剪与混录（`POST // FINE CUT & MIX`）**：24fps 精剪合版监看 + 无损分轨互斥独奏监听（`mix / dialogue / score / foley`）+ 院线海报与 4×4 抽帧检视。
   6. **06 母版交付（`DI // MASTERING`）**：套底母版终审、广播级 EBU R128 响度与帧率质检、制片台账与发行归档签核。
 - **严格校验脚本（`scripts/validate_issue.py`）**：一键校验单期或整个多期片库的 `project.json` Schema v1.0、资产交叉引用、目录隔离防越界、`ffprobe` 音视频/3:4 海报解码完整性与隐私防泄漏。
+- **Cloudflare Workers + R2 手动发布（`scripts/publish_cf.py`，零 D1）**：经锁定版 `cf` CLI 自动按 `project.json` 分类——重媒体增量传 R2（SHA-256 去重 + CDN `?v=` 版本戳）、SPA 与预编译 `/api/catalog.json` / `/api/issues/<id>.json` 上 Worker Static Assets、`production/` 与无损母版等中间产物自动留在本地不上传。
 
 ### 2. 工业级电影制作方法论
 
@@ -73,7 +74,11 @@ python3.11 -B scripts/review.py /path/to/films --open
 python3.11 -B scripts/movie.py plan /path/to/film.json
 python3.11 -B scripts/movie.py run  /path/to/film.json --generate
 
-# 4. 运行自动化测试（Python 编排器与校验器 + Bun 放映厅/审片室）
+# 4. 手动发布到 Cloudflare Workers + R2（先 dry-run 预演，确认后去掉 --dry-run 发布）
+python3.11 -B scripts/publish_cf.py /path/to/films --dry-run \
+  --bucket <r2-bucket> --cdn-base https://<cdn-domain> --domain <studio-domain>
+
+# 5. 运行自动化测试（Python 编排器/校验器/发布分类器 + Bun 放映厅/审片室 + cf 类型检查）
 python3.11 -m unittest discover -s tests -p 'test_*.py'
 bun --cwd studio test && bun --cwd studio run check
 ```
@@ -89,15 +94,18 @@ movie-maker/
 ├── LICENSE                       # MIT License
 ├── assets/
 │   └── showcase_lvyinv.jpg       # 《绿衣女》1080p24 实测成片剧照
-├── studio/                       # 轻量 Vite + TypeScript (MVVM) 多期放映厅与 DI 审片室
-│   ├── server/filmPlugin.ts      # 多期扫描、分期隔离 Range 媒体流与 HMR 热监听
-│   ├── src/model/                # 五大影视工序定义、Schema 类型与签核持久化
+├── studio/                       # 轻量 Vite 7 + TypeScript (MVVM) 多期放映厅与 DI 审片室
+│   ├── cloudflare.config.ts      # cf CLI Worker 配置（Static Assets / Observability / 无 D1）
+│   ├── worker/index.ts           # Cloudflare Worker 极简入口（/api/health + ASSETS）
+│   ├── server/filmPlugin.ts      # 本地开发多期扫描、分期隔离 Range 媒体流与 HMR 热监听
+│   ├── src/model/                # 六大影视工序定义、Schema 类型与签核持久化
 │   ├── src/viewmodel/            # 放映厅大厅 + 审片室状态机与修改单导出
-│   ├── src/view/                 # 剧目放映厅（Lobby）+ 五大工序审片视图
+│   ├── src/view/                 # 剧目放映厅（Lobby）+ 六大工序审片视图
 │   ├── src/styles/               # WE3-GRID 暗房/工程蓝图双主题与满屏响应式样式
 │   └── tests/studio.test.ts      # Bun 单元测试
 ├── references/
 │   ├── generation-commands.md    # 全链路生成命令手册（Flow / Gemini API / 院线海报 / 质检）
+│   ├── cloudflare-publish.md     # Cloudflare R2 + Workers 手动发布与自动分类规范（零 D1）
 │   ├── workflow-modes.md         # 多期目录隔离规范、project.json Schema v1.0 与审片协议
 │   ├── direction.md              # 导演叙事、分镜表、多状态角色锁脸与防漂移铁律
 │   ├── sound.md                  # 角色声线卡、Lyria 4 配乐、多音字排雷与五分轨混音
@@ -108,6 +116,7 @@ movie-maker/
 │   ├── init_issue.py             # 新建独立期数脚手架（自动期号、隔离目录与 Schema v1.0 模板）
 │   ├── validate_issue.py         # 单期/多期 JSON 结构、目录隔离、ffprobe 媒体与隐私校验脚本
 │   ├── review.py                 # Vite 多期剧目放映厅与 DI 审片室启动器
+│   ├── publish_cf.py             # Cloudflare R2/Worker 自动分类、增量上传与 cf CLI 发布脚本
 │   ├── movie.py                  # 主编排器（plan / run / --generate / --retry / 积分账本）
 │   ├── plan.py                   # 离线清单校验与帧级时间线编译器
 │   ├── media.py                  # FFmpeg 24fps 帧级合成、透明叠层与 5 分轨导出引擎
