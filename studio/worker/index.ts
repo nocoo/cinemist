@@ -16,6 +16,7 @@ interface HealthRow {
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
+  "X-Robots-Tag": "noindex",
 };
 
 export default {
@@ -28,6 +29,40 @@ export default {
           { error: "Method not allowed" },
           { status: 405, headers: JSON_HEADERS },
         );
+      }
+
+      if (url.pathname === "/api/live") {
+        const deadline = Date.now() + 2_000;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          if (!env.DB) throw new Error("Missing D1 binding");
+          const query = env.DB.prepare("SELECT 1 AS ok").first<{
+            ok: number;
+          }>();
+          const timeout = new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("live_timeout")),
+              deadline - Date.now(),
+            );
+          });
+          const row = await Promise.race([query, timeout]);
+          if (row?.ok !== 1) throw new Error("Unexpected D1 result");
+          return Response.json(
+            { status: "ok", version: "1.0.0", checks: { db: "ok" } },
+            { headers: JSON_HEADERS },
+          );
+        } catch (err) {
+          console.error(
+            "live_check_failed",
+            err instanceof Error ? err.message : String(err),
+          );
+          return Response.json(
+            { status: "down", version: "1.0.0", checks: { db: "error" } },
+            { status: 503, headers: JSON_HEADERS },
+          );
+        } finally {
+          if (timer !== undefined) clearTimeout(timer);
+        }
       }
 
       if (url.pathname === "/api/health") {

@@ -12,6 +12,36 @@ import { PHASES } from "../src/model/phases";
 import { ReviewStore } from "../src/model/reviewStore";
 import type { FilmProject } from "../src/model/types";
 import { parseHashRoute } from "../src/viewmodel/screeningRoomVM";
+import worker from "../worker/index";
+
+test("live endpoint checks D1 and returns canonical JSON", async () => {
+  const request = new Request("https://cinemist.hexly.ai/api/live");
+  const env = (ok: number) =>
+    ({
+      DB: {
+        prepare: (sql: string) => {
+          expect(sql).toBe("SELECT 1 AS ok");
+          return { first: async () => ({ ok }) };
+        },
+      },
+    }) as unknown as Env;
+  const good = await worker.fetch(request, env(1));
+  expect(good.status).toBe(200);
+  expect(good.headers.get("cache-control")).toBe("no-store");
+  expect(good.headers.get("x-robots-tag")).toBe("noindex");
+  expect(await good.json()).toEqual({
+    status: "ok",
+    version: "1.0.0",
+    checks: { db: "ok" },
+  });
+  const bad = await worker.fetch(request, env(0));
+  expect(bad.status).toBe(503);
+  expect(await bad.json()).toEqual({
+    status: "down",
+    version: "1.0.0",
+    checks: { db: "error" },
+  });
+});
 
 describe("multi-issue film library loader", () => {
   test("discovers independent issue folders, isolates media URLs, and blocks traversal", () => {

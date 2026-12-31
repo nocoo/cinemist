@@ -14,5 +14,11 @@
     "noUnusedParameters": true,
     "types": ["vite/client", "node", "bun"]
   },
-  "include": ["src", "server", "vite.config.ts", "tests"]
+  "include": [
+    "src",
+    "server",
+    "vite.config.ts",
+    "tests",
+    ".cloudflare/types/index.d.ts"
+  ]
 }
