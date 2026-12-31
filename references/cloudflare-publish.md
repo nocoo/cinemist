@@ -1,29 +1,29 @@
-# Cloudflare R2 + Workers 手动发布指南（无 D1 / 经 `cf` CLI）
+# Cloudflare R2 + D1 + Workers 手动发布指南（经 `cf` CLI）
 
-本指南说明如何把 Movie Maker 多期剧目放映厅与 DI 审片室（`studio/`）和独立片库（`<films-library>/`）手动发布到 Cloudflare：
+本指南说明如何把 Movie Maker 多期剧目放映厅与 DI 审片室（`studio/`）和独立片库（`<films-library>/`）手动发布到 Cloudflare 三层架构：
 
-- **前端 SPA + 目录清单** → **Cloudflare Workers Static Assets**（Edge 静态直出，零冷启动）
-- **重媒体文件（关键帧、定妆母图、试音 WAV、样片 MP4、成片母版、分轨 WAV、海报、抽帧表）** → **Cloudflare R2**（经绑定好的公共 CDN 域名直连，原生支持视频 `HTTP Range` 拖动）
-- **数据库（D1）** → **不需要（零 D1）**。审片签核与批注在观众浏览器 `localStorage` 本地持久化并一键导出 Markdown；片库目录与分期详情在构建期预编译为静态 `/api/catalog.json` 与 `/api/issues/<id>.json` 随 Worker 静态资产一起发布，零数据库运维成本与延迟。（仅当未来需要多人云端协同评审/后台落库时，才需要按需新增 D1。）
-- **访问控制** → **默认公开无登录保护**（`cloudflare.config.ts` 不配置 Cloudflare Access）。
+- **重媒体（R2 + CDN）**：关键帧、定妆母图、试音 WAV、样片 MP4、成片母版、分轨 WAV、海报、抽帧表 → **Cloudflare R2**，经绑定的公共 CDN 域名直连，原生支持视频 `HTTP Range` 拖动。
+- **多期目录与分期元数据（D1）**：每期编译后的剧目摘要与完整分镜/素材详情（含 R2 CDN URL）存入 **Cloudflare D1**（`issues` 表，SQL 迁移见 `studio/migrations/0001_init.sql`）。新增期数时只需增量写入 R2 + D1，**无需把几十期 JSON 打包进 Worker 静态资源**，也为后续多人协同评审/评论表留出天然扩展位。
+- **前端 SPA + Edge API（Workers + Static Assets）**：`studio` Vite 7 产物由 Static Assets 静态直出，`worker/index.ts` 通过 `env.DB` 提供 `/api/health`、`/api/catalog.json`、`/api/issues/:id.json`。默认**公开无登录保护**（不绑定 Cloudflare Access）。
 
 ---
 
-## 一、自动分类规则（脚本 `scripts/publish_cf.py` 自动判定）
+## 一、四类自动分类规则（`scripts/publish_cf.py`）
 
-`scripts/publish_cf.py` 基于每期 `project.json` 做**清单驱动分类**，自动决定每个文件的去向，杜绝误传或漏传：
+发布前脚本自动运行 `validate_issue.py` 做全库体检，再按每期 `project.json` 自动分类：
 
 | 去向 | 自动匹配的资产范围 | 说明 |
 |---|---|---|
-| **上传 R2（CDN 托管）** | `project.json` 实际引用的 `keyframes/*`、`assets/*`、`voices/*`、`clips/*`、`output/cover_3x4.jpg`、`output/qa_contact_sheet.jpg`、`output/*.mp4`、`output/stems/*.wav` | R2 Key 为 `<prefix>/<issueId>/<relPath>`；单文件校验 `<= 300 MB`；按 SHA-256 增量去重（未变更自动跳过）；URL 自动附加 `?v=<sha256[:8]>` 防止 CDN 脏缓存 |
-| **部署 Worker（Edge 静态资产）** | `studio` Vite 产物（`index.html`、`assets/*.{js,css}`）+ 预编译 `/api/catalog.json`、`/api/issues/<issueId>.json` + 极简 `worker/index.ts`（`GET /api/health`） | 总包通常 `< 200 KB`；`runWorkerFirst: ["/api/health"]`，所有页面与 JSON 走静态边沿直出；`observability` 同时开启 Logs 与 Traces |
-| **仅留本地（自动排除，不上传）** | `production/**`（过程脚本/配置）、`audio/**`（未混音原轨）、`output/poster_3x4_master.png`（无损归档母版）、未被引用的重拍废片、`project.json` 源文件、`.DS_Store` / `__pycache__` | 既不占 R2 空间，也不暴露本地制作脚本与中间文件 |
+| **1. 上传 R2（CDN 托管）** | `project.json` 实际引用的 `keyframes/*`、`assets/*`、`voices/*`、`clips/*`、`output/{cover_3x4.jpg,qa_contact_sheet.jpg,*.mp4}`、`output/stems/*.wav` | R2 Key 为 `<prefix>/<issueId>/<relPath>`；单文件拦截 `> 300 MB`；SHA-256 增量跳传 + 失败自动重试；URL 自动带 `?v=<sha256[:8]>` 防 CDN 脏缓存 |
+| **2. 写入 D1（SQLite）** | 自动运行 `cf d1 migrations apply` + 按期 `UPSERT` 到 `issues` 表（含 `sort_num` 排序索引、`summary_json`、`detail_json`、`content_sha256`） | 按 `content_sha256` 增量跳写；某期有新媒体或改文案时自动重新 upsert；默认不删远端旧行（显式传 `--prune-d1` 才清理） |
+| **3. 部署 Worker（SPA + API）** | Vite 静态产物（`index.html`、`assets/*.{js,css}`）+ `worker/index.ts`（`runWorkerFirst: ["/api/*"]` + `DB` D1 绑定 + Logs/Traces Observability） | Worker 体积恒定 `< 160 KB`，不随期数增长；无内置登录保护 |
+| **4. 仅留本地（自动排除）** | `production/**`、`audio/**`、`output/poster_3x4_master.png`、未引用废片、`project.json` 源文件、`.DS_Store` / `__pycache__` | 不占 R2、不暴露过程脚本与中间原轨 |
 
 ---
 
 ## 二、片库本地发布配置（`.cf-publish.json`）
 
-在你的片库根目录（如 `<films-library>/.cf-publish.json`，切勿提交至公开仓库）放置发布配置，之后所有命令自动读取，无需手敲参数：
+在你的片库根目录（如 `<films-library>/.cf-publish.json`，切勿提交至公开仓库）放置发布配置，之后所有命令自动读取：
 
 ```json
 {
@@ -32,58 +32,50 @@
   "r2_bucket": "movie-maker",
   "cdn_base": "https://cdn.example.com",
   "r2_prefix": "films",
-  "access_protection": false,
-  "d1": false
+  "d1_name": "movie-maker",
+  "d1_id": "<your-d1-uuid>",
+  "access_protection": false
 }
 ```
 
-也可随时通过命令行参数覆盖：`--worker-name`、`--domain`、`--bucket`、`--cdn-base`、`--prefix`。
+命令行随时可用 `--worker-name`、`--domain`、`--bucket`、`--cdn-base`、`--prefix`、`--d1-name`、`--d1-id` 覆盖。
 
 ---
 
 ## 三、手动发布标准流程（经 `cf` CLI）
 
-> 严格遵循「先质检 + 先预演 + 人工确认后再线上发布」铁律。脚本统一调用 `studio/node_modules/.bin/cf`（与 `studio/package.json` 精确锁定的 `cf` 版本一致）。
+> 严格遵循「先质检 + 先预演 + 人工确认后再线上发布」铁律。脚本统一调用 `studio/node_modules/.bin/cf`。
 
 ### 1. 首次准备（一次性）
 
 ```bash
-# 安装锁定依赖（含 cf 与 @cloudflare/vite-plugin）
 cd studio && bun install && cd ..
-
-# 核对 cf 登录态与版本
 studio/node_modules/.bin/cf --version
 studio/node_modules/.bin/cf auth status
+
+# 若尚未创建 D1 数据库，先创建并把返回的 uuid 填入 .cf-publish.json 的 d1_id
+studio/node_modules/.bin/cf d1 create --name movie-maker
 ```
 
-确保目标 R2 Bucket 与公共 CDN 自定义域名已处于 `active` 状态，且目标 Worker 自定义域名所属 Zone 在当前 Cloudflare 账户下。
-
-### 2. 预演分类、构建与部署检查（零远端写入）
+### 2. 预演分类、D1 迁移检查与 Build Output v1（零远端写入）
 
 ```bash
 python3.11 -B scripts/publish_cf.py /path/to/films --dry-run
 ```
 
-该命令依次自动完成：
-1. 调用 `validate_issue.py` 对片库做全量 Schema v1.0、目录隔离与 `ffprobe` 媒体体检（任一报错即中止）；
-2. 打印 **R2 上传清单（含增量跳过统计）/ Worker 静态资产清单 / 本地排除清单**；
-3. 生成临时 `studio/public/api/{catalog.json,issues/*.json}`（所有媒体路径改写为 `<cdn_base>/<prefix>/<issueId>/<relPath>?v=<sha8>`）；
-4. 执行 `cf build --mode production` 并核验 Build Output v1（`.cloudflare/output/v1/workers/default/{worker.config.json,bundle/index.js,assets/...}`）；
-5. 执行 `cf deploy --prebuilt --dry-run --mode production` 校验配置与路由；
-6. 清理临时 `studio/public/api/` 目录，保持仓库工作区干净。
+该命令自动完成：`validate_issue.py` 全库体检 → 打印 R2 / D1 / Worker / 本地排除四表 → `cf d1 migrations list` → `cf build --mode production` + 核验 Build Output v1（含 `env.DB` 与 `domains`）→ `cf deploy --prebuilt --dry-run --mode production`。
 
 ### 3. 人工确认后执行正式发布
-
-确认预演报告的 R2 增量上传列表、排除项与目标域名无误后，执行正式手动发布：
 
 ```bash
 python3.11 -B scripts/publish_cf.py /path/to/films
 ```
 
-常用局部发布开关：
-- **仅改了前端 UI 或文案/JSON 元数据（媒体未变）**：`python3.11 -B scripts/publish_cf.py /path/to/films --skip-r2`
-- **仅补传新期数重媒体到 R2（暂不发版 Worker）**：`python3.11 -B scripts/publish_cf.py /path/to/films --skip-worker`
-- **忽略本地 SHA-256 缓存全量重传 R2**：`python3.11 -B scripts/publish_cf.py /path/to/films --force-r2`
+按需局部开关：
+- **仅新加一期内容（前端 UI 没改）**：`python3.11 -B scripts/publish_cf.py /path/to/films --skip-worker`（只传新期 R2 + 写 D1，线上立即可见！）
+- **仅改了前端 UI 或 Worker 代码（媒体与数据未变）**：`python3.11 -B scripts/publish_cf.py /path/to/films --skip-r2 --skip-d1`
+- **强制重传 R2 / 强制重刷 D1**：`--force-r2` / `--force-d1`
+- **删除 D1 中已从本地移除的期数**：`--prune-d1`
 
 ### 4. 线上冒烟验收
 
@@ -91,20 +83,17 @@ python3.11 -B scripts/publish_cf.py /path/to/films
 curl -sf https://<your-domain>/api/health
 curl -sf https://<your-domain>/api/catalog.json | head -c 400
 curl -sI https://<your-cdn>/films/<issueId>/output/cover_3x4.jpg
+curl -sI -H "Range: bytes=0-1023" https://<your-cdn>/films/<issueId>/output/<master>.mp4
 ```
-
-确认 `/api/health` 返回 `{"ok":true,...}`、`/api/catalog.json` 返回最新期数列表、海报与成片视频在浏览器中可流畅拖动播放（`206 Partial Content`）。
 
 ---
 
-## 四、本地 `workerd` 运行时验证
-
-如需在本地用真实 Workers 运行时验证生产编译产物（不碰远端）：
+## 四、本地 `workerd` + 本地 SQLite D1 验证
 
 ```bash
-python3.11 -B scripts/publish_cf.py /path/to/films --dry-run --skip-r2 --keep-staged
 cd studio
-MOVIE_CDN_BASE=https://cdn.example.com node_modules/.bin/cf dev --mode test -- --host 127.0.0.1 --port 8788 --strictPort
+PERSIST=$(mktemp -d)
+CI=1 node_modules/.bin/cf d1 migrations apply 00000000-0000-4000-8000-000000000001 \
+  --dir migrations --local --persist-to "$PERSIST"
+CF_PERSIST_PATH="$PERSIST" node_modules/.bin/cf dev --mode test -- --host 127.0.0.1 --port 8788 --strictPort
 ```
-
-验证完毕后删除 `studio/public/api/` 即可。

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3.11
-"""Smart Cloudflare R2 + Workers publisher for Movie Maker DI Screening Studio.
+"""Smart Cloudflare R2 + D1 + Workers publisher for Movie Maker DI Screening Studio.
 
 Automatically classifies every file in a multi-issue film library:
-  - Heavy media actually referenced by each issue's project.json -> Cloudflare R2
-  - Pre-compiled /api/catalog.json + /api/issues/<id>.json (with CDN URLs) + SPA -> Cloudflare Worker
-  - Local-only intermediates (production/, raw audio/, lossless poster master, unreferenced takes) -> Excluded
+  1. Heavy media referenced by each issue's project.json -> Cloudflare R2 (CDN)
+  2. Issue catalog & detail records (with CDN URLs)      -> Cloudflare D1 (SQLite)
+  3. Lightweight Vite SPA + D1-backed /api/* routes      -> Cloudflare Worker
+  4. Local-only intermediates (production/, audio/, lossless poster master,
+     unreferenced takes, raw project.json)               -> Excluded
 
-Zero D1 database required. Uses the studio's pinned `cf` CLI (`studio/node_modules/.bin/cf`)
-for R2 uploads, Build Output v1 compilation, and prebuilt Worker deployment.
+Uses the studio's pinned `cf` CLI (`studio/node_modules/.bin/cf`) for R2 uploads,
+D1 migrations & parameterized upserts, Build Output v1 compilation, and prebuilt
+Worker deployment.
 
 Usage:
   python3.11 scripts/publish_cf.py /path/to/films --dry-run
-  python3.11 scripts/publish_cf.py /path/to/films --bucket my-bucket --cdn-base https://cdn.example.com --domain studio.example.com
+  python3.11 scripts/publish_cf.py /path/to/films
 """
 
 from __future__ import annotations
@@ -24,7 +27,6 @@ import hashlib
 import json
 import mimetypes
 import os
-import shutil
 import subprocess
 import sys
 import threading
@@ -37,6 +39,7 @@ from urllib.parse import quote
 from validate_issue import check_isolated_path, discover_issue_dirs, validate_target
 
 STUDIO_DIR = Path(__file__).resolve().parents[1] / "studio"
+MIGRATIONS_DIR = STUDIO_DIR / "migrations"
 CONFIG_FILENAME = ".cf-publish.json"
 STATE_FILENAME = ".publish-state.json"
 MAX_R2_SINGLE_PUT_BYTES = 300 * 1024 * 1024  # cf r2 objects put ceiling (300 MB)
@@ -59,8 +62,35 @@ MIME_OVERRIDES: dict[str, str] = {
     ".webp": "image/webp",
 }
 
-LOCAL_ONLY_TOP_DIRS = {"production", "audio", "__pycache__", ".git"}
 LOCAL_ONLY_FILENAMES = {".DS_Store", "Thumbs.db", ".cf-publish.json", ".publish-state.json"}
+
+UPSERT_ISSUE_SQL = """
+INSERT INTO issues (
+  id, dir_name, issue_number, sort_num, date, status,
+  title, english_title, logline, poster_url, library_name,
+  summary_json, detail_json, content_sha256, updated_at, published_at
+) VALUES (
+  ?, ?, ?, CAST(NULLIF(?, '') AS INTEGER), ?, ?,
+  ?, ?, ?, ?, ?,
+  ?, ?, ?, CAST(? AS INTEGER), CAST(? AS INTEGER)
+)
+ON CONFLICT(id) DO UPDATE SET
+  dir_name = excluded.dir_name,
+  issue_number = excluded.issue_number,
+  sort_num = excluded.sort_num,
+  date = excluded.date,
+  status = excluded.status,
+  title = excluded.title,
+  english_title = excluded.english_title,
+  logline = excluded.logline,
+  poster_url = excluded.poster_url,
+  library_name = excluded.library_name,
+  summary_json = excluded.summary_json,
+  detail_json = excluded.detail_json,
+  content_sha256 = excluded.content_sha256,
+  updated_at = excluded.updated_at,
+  published_at = excluded.published_at
+""".strip()
 
 
 @dataclass
@@ -75,6 +105,26 @@ class R2MediaItem:
     sha256: str
     category: str
     action: str = "upload"  # "upload" | "skip"
+
+
+@dataclass
+class D1IssueRecord:
+    issue_id: str
+    dir_name: str
+    issue_number: str
+    sort_num: int | None
+    date: str
+    status: str
+    title: str
+    english_title: str
+    logline: str
+    poster_url: str
+    library_name: str
+    summary_json: str
+    detail_json: str
+    content_sha256: str
+    updated_at: int
+    action: str = "upsert"  # "upsert" | "skip"
 
 
 @dataclass
@@ -94,11 +144,12 @@ class PublishPlan:
     r2_bucket: str
     cdn_base: str
     r2_prefix: str
+    d1_name: str
+    d1_id: str
     issues_count: int
     r2_items: list[R2MediaItem]
+    d1_records: list[D1IssueRecord]
     excluded_items: list[ExcludedFileItem]
-    catalog_payload: dict[str, Any]
-    issue_payloads: dict[str, dict[str, Any]]
 
 
 def sha256_file(path: Path) -> str:
@@ -107,6 +158,10 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: fh.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def guess_mime(path: Path) -> str:
@@ -151,14 +206,19 @@ def load_local_config(library_root: Path) -> dict[str, Any]:
 def load_publish_state(library_root: Path) -> dict[str, Any]:
     state_path = library_root / STATE_FILENAME
     if not state_path.is_file():
-        return {"version": 1, "buckets": {}}
+        return {"version": 1, "buckets": {}, "d1": {}}
     try:
         data = json.loads(state_path.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("buckets"), dict):
+        if isinstance(data, dict):
+            data.setdefault("version", 1)
+            if not isinstance(data.get("buckets"), dict):
+                data["buckets"] = {}
+            if not isinstance(data.get("d1"), dict):
+                data["d1"] = {}
             return data
     except json.JSONDecodeError:
         pass
-    return {"version": 1, "buckets": {}}
+    return {"version": 1, "buckets": {}, "d1": {}}
 
 
 def save_publish_state(library_root: Path, state: dict[str, Any]) -> None:
@@ -220,7 +280,7 @@ def _exclude_reason(rel_posix: str) -> str:
     name = Path(rel_posix).name
     top = rel_posix.split("/", 1)[0]
     if rel_posix == "project.json":
-        return "compiled into Worker /api/issues/<id>.json"
+        return "compiled & synced into D1 issues table"
     if name in LOCAL_ONLY_FILENAMES or name.endswith(".pyc") or "__pycache__" in rel_posix.split("/"):
         return "OS or cache artifact"
     if top == "production":
@@ -232,6 +292,13 @@ def _exclude_reason(rel_posix: str) -> str:
     return "unreferenced local archive / take"
 
 
+def _parse_sort_num(issue_number: str) -> int | None:
+    try:
+        return int(issue_number.strip())
+    except ValueError:
+        return None
+
+
 def classify_library(
     library_root: Path,
     *,
@@ -240,7 +307,10 @@ def classify_library(
     r2_bucket: str,
     cdn_base: str,
     r2_prefix: str = "films",
+    d1_name: str = "movie-maker",
+    d1_id: str = "",
     force_r2: bool = False,
+    force_d1: bool = False,
 ) -> PublishPlan:
     resolved_root = library_root.expanduser().resolve()
     issue_dirs = discover_issue_dirs(resolved_root)
@@ -249,18 +319,17 @@ def classify_library(
 
     state = load_publish_state(resolved_root)
     bucket_state: dict[str, dict[str, Any]] = state.get("buckets", {}).get(r2_bucket, {})
+    d1_state_key = d1_id or d1_name
+    d1_state: dict[str, dict[str, Any]] = state.get("d1", {}).get(d1_state_key, {})
 
     all_r2: list[R2MediaItem] = []
+    all_d1: list[D1IssueRecord] = []
     all_excluded: list[ExcludedFileItem] = []
-    summaries: list[dict[str, Any]] = []
-    issue_payloads: dict[str, dict[str, Any]] = {}
-    latest_mtime = 0
+    library_name = resolved_root.name
 
     for issue_dir in issue_dirs:
         manifest_path = issue_dir / "project.json"
         mtime = int(manifest_path.stat().st_mtime * 1000)
-        if mtime > latest_mtime:
-            latest_mtime = mtime
 
         raw = json.loads(manifest_path.read_text(encoding="utf-8"))
         dir_name = issue_dir.name
@@ -370,16 +439,23 @@ def classify_library(
         )
         ledger = delivery.get("ledger") if isinstance(delivery.get("ledger"), dict) else {}
 
+        issue_number = str(issue_meta.get("number") or "01")
+        date_str = str(issue_meta.get("date") or "")
+        status_str = str(issue_meta.get("status") or ("mastered" if del_video_ok else "preprod"))
+        title_str = str(raw.get("title") or dir_name)
+        english_title = str(raw.get("english_title") or "")
+        logline_str = str(raw.get("logline") or raw.get("intent") or "")
+
         summary = {
             "id": issue_id,
             "dirName": dir_name,
-            "issueNumber": issue_meta.get("number") or "01",
-            "date": issue_meta.get("date") or "",
-            "status": issue_meta.get("status") or ("mastered" if del_video_ok else "preprod"),
+            "issueNumber": issue_number,
+            "date": date_str,
+            "status": status_str,
             "tags": issue_meta.get("tags") if isinstance(issue_meta.get("tags"), list) else [],
-            "title": raw.get("title") or dir_name,
-            "englishTitle": raw.get("english_title") or "",
-            "logline": raw.get("logline") or raw.get("intent") or "",
+            "title": title_str,
+            "englishTitle": english_title,
+            "logline": logline_str,
             "durationTarget": raw.get("duration_target") or "—",
             "aspect": raw.get("aspect") or "16:9",
             "fps": raw.get("fps") if isinstance(raw.get("fps"), (int, float)) else 24,
@@ -402,9 +478,8 @@ def classify_library(
             "availability": availability,
             "updatedAt": mtime,
         }
-        summaries.append(summary)
 
-        issue_payloads[issue_id] = {
+        detail = {
             "issueId": issue_id,
             "projectDirName": dir_name,
             "updatedAt": mtime,
@@ -412,7 +487,39 @@ def classify_library(
             "project": data,
         }
 
-        # Mark incremental upload vs skip using SHA-256 publish state
+        summary_json = json.dumps(summary, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        detail_json = json.dumps(detail, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        content_sha = sha256_text(f"{library_name}\n{summary_json}\n{detail_json}")
+
+        prev_d1 = d1_state.get(issue_id)
+        d1_action = (
+            "skip"
+            if (not force_d1 and isinstance(prev_d1, dict) and prev_d1.get("content_sha256") == content_sha)
+            else "upsert"
+        )
+
+        all_d1.append(
+            D1IssueRecord(
+                issue_id=issue_id,
+                dir_name=dir_name,
+                issue_number=issue_number,
+                sort_num=_parse_sort_num(issue_number),
+                date=date_str,
+                status=status_str,
+                title=title_str,
+                english_title=english_title,
+                logline=logline_str,
+                poster_url=poster_url,
+                library_name=library_name,
+                summary_json=summary_json,
+                detail_json=detail_json,
+                content_sha256=content_sha,
+                updated_at=mtime,
+                action=d1_action,
+            )
+        )
+
+        # Mark incremental R2 upload vs skip using SHA-256 publish state
         for rel_posix in sorted(collected.keys()):
             item = collected[rel_posix]
             prev = bucket_state.get(item.r2_key)
@@ -442,41 +549,31 @@ def classify_library(
                 )
             )
 
-    def compare_issues(a: dict[str, Any], b: dict[str, Any]) -> int:
-        try:
-            na = int(str(a.get("issueNumber") or ""))
-            nb = int(str(b.get("issueNumber") or ""))
-            if na != nb:
-                return -1 if nb < na else 1
-        except ValueError:
-            pass
-        da, db = str(a.get("date") or ""), str(b.get("date") or "")
-        if da != db:
-            return -1 if db < da else 1
-        ia, ib = str(a.get("id") or ""), str(b.get("id") or "")
-        return -1 if ia < ib else (1 if ia > ib else 0)
+    def compare_records(a: D1IssueRecord, b: D1IssueRecord) -> int:
+        if a.sort_num is not None and b.sort_num is not None and a.sort_num != b.sort_num:
+            return -1 if b.sort_num < a.sort_num else 1
+        if (a.sort_num is None) != (b.sort_num is None):
+            return 1 if a.sort_num is None else -1
+        if a.date != b.date:
+            return -1 if b.date < a.date else 1
+        return -1 if a.issue_id < b.issue_id else (1 if a.issue_id > b.issue_id else 0)
 
-    summaries.sort(key=functools.cmp_to_key(compare_issues))
-
-    catalog_payload = {
-        "libraryName": resolved_root.name,
-        "updatedAt": latest_mtime,
-        "issues": summaries,
-    }
+    all_d1.sort(key=functools.cmp_to_key(compare_records))
 
     return PublishPlan(
         library_root=str(resolved_root),
-        library_name=resolved_root.name,
+        library_name=library_name,
         worker_name=worker_name,
         domain=domain,
         r2_bucket=r2_bucket,
         cdn_base=cdn_base.rstrip("/"),
         r2_prefix=r2_prefix.strip("/"),
-        issues_count=len(summaries),
+        d1_name=d1_name,
+        d1_id=d1_id,
+        issues_count=len(all_d1),
         r2_items=all_r2,
+        d1_records=all_d1,
         excluded_items=all_excluded,
-        catalog_payload=catalog_payload,
-        issue_payloads=issue_payloads,
     )
 
 
@@ -489,61 +586,44 @@ def get_pinned_cf_bin() -> Path:
     return cf_bin
 
 
-def stage_worker_api_files(plan: PublishPlan) -> Path:
-    api_dir = STUDIO_DIR / "public" / "api"
-    if api_dir.exists():
-        shutil.rmtree(api_dir)
-    issues_dir = api_dir / "issues"
-    issues_dir.mkdir(parents=True, exist_ok=True)
-
-    (api_dir / "catalog.json").write_text(
-        json.dumps(plan.catalog_payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-    for issue_id, payload in plan.issue_payloads.items():
-        (issues_dir / f"{issue_id}.json").write_text(
-            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
+def _run_cf_with_retry(
+    cmd: list[str],
+    *,
+    env: dict[str, str] | None = None,
+    attempts: int = 3,
+    label: str = "cf command",
+) -> subprocess.CompletedProcess[str]:
+    run_env = (env or os.environ).copy()
+    run_env.setdefault("CI", "1")
+    last_proc: subprocess.CompletedProcess[str] | None = None
+    for attempt in range(1, attempts + 1):
+        proc = subprocess.run(
+            cmd,
+            cwd=str(STUDIO_DIR),
+            env=run_env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
         )
-    return api_dir
+        if proc.returncode == 0:
+            return proc
+        last_proc = proc
+        if attempt < attempts:
+            time.sleep(1.5 * attempt)
+    detail = (last_proc.stderr.strip() or last_proc.stdout.strip()) if last_proc else "unknown error"
+    code = last_proc.returncode if last_proc else 1
+    raise RuntimeError(f"{label} failed after {attempts} attempt(s) (exit {code}): {detail}")
 
 
-def verify_build_output(plan: PublishPlan) -> dict[str, Any]:
-    out_dir = STUDIO_DIR / ".cloudflare" / "output" / "v1" / "workers" / "default"
-    cfg_path = out_dir / "worker.config.json"
-    bundle_path = out_dir / "bundle" / "index.js"
-    assets_dir = out_dir / "assets"
-
-    if not cfg_path.is_file():
-        raise RuntimeError(f"Build Output v1 missing worker.config.json: {cfg_path}")
-    if not bundle_path.is_file() or bundle_path.stat().st_size == 0:
-        raise RuntimeError(f"Build Output v1 missing Worker bundle: {bundle_path}")
-    if not (assets_dir / "index.html").is_file():
-        raise RuntimeError(f"Build Output v1 missing SPA index.html under {assets_dir}")
-    if not (assets_dir / "api" / "catalog.json").is_file():
-        raise RuntimeError(f"Build Output v1 missing compiled api/catalog.json under {assets_dir}")
-
-    for issue_id in plan.issue_payloads:
-        issue_json = assets_dir / "api" / "issues" / f"{issue_id}.json"
-        if not issue_json.is_file():
-            raise RuntimeError(f"Build Output v1 missing compiled issue JSON: {issue_json}")
-
-    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-    if cfg.get("name") != plan.worker_name:
-        raise RuntimeError(f"Worker name mismatch: expected {plan.worker_name!r}, got {cfg.get('name')!r}")
-    if plan.domain:
-        domains = cfg.get("domains") or []
-        if plan.domain not in domains:
-            raise RuntimeError(f"Expected custom domain {plan.domain!r} in worker.config.json, got {domains!r}")
-
-    static_files = sorted(p for p in assets_dir.rglob("*") if p.is_file())
-    static_total_bytes = sum(p.stat().st_size for p in static_files)
-    return {
-        "worker_config": cfg,
-        "bundle_bytes": bundle_path.stat().st_size,
-        "static_file_count": len(static_files),
-        "static_total_bytes": static_total_bytes,
-    }
+def _cf_env(plan: PublishPlan) -> dict[str, str]:
+    env = os.environ.copy()
+    env["MOVIE_WORKER_NAME"] = plan.worker_name
+    env["MOVIE_WORKER_DOMAIN"] = plan.domain
+    env["MOVIE_CDN_BASE"] = plan.cdn_base
+    env["MOVIE_D1_NAME"] = plan.d1_name
+    env["MOVIE_D1_ID"] = plan.d1_id
+    return env
 
 
 def upload_r2_items(
@@ -551,7 +631,7 @@ def upload_r2_items(
     cf_bin: Path,
     *,
     dry_run: bool,
-    concurrency: int = 4,
+    concurrency: int = 2,
 ) -> dict[str, int]:
     to_upload = [item for item in plan.r2_items if item.action == "upload"]
     skipped = len(plan.r2_items) - len(to_upload)
@@ -581,12 +661,7 @@ def upload_r2_items(
             "--file",
             item.abs_path,
         ]
-        proc = subprocess.run(cmd, cwd=str(STUDIO_DIR), capture_output=True, text=True, check=False)
-        if proc.returncode != 0:
-            raise RuntimeError(
-                f"R2 upload failed for {item.r2_key} (exit {proc.returncode}): "
-                f"{proc.stderr.strip() or proc.stdout.strip()}"
-            )
+        _run_cf_with_retry(cmd, attempts=3, label=f"R2 upload {item.r2_key}")
         with lock:
             done += 1
             state["buckets"][plan.r2_bucket][item.r2_key] = {
@@ -610,54 +685,227 @@ def upload_r2_items(
     return {"uploaded": total, "would_upload": total, "skipped": skipped}
 
 
+def build_upsert_body(rec: D1IssueRecord, published_at: int) -> dict[str, Any]:
+    return {
+        "sql": UPSERT_ISSUE_SQL,
+        "params": [
+            rec.issue_id,
+            rec.dir_name,
+            rec.issue_number,
+            "" if rec.sort_num is None else str(rec.sort_num),
+            rec.date,
+            rec.status,
+            rec.title,
+            rec.english_title,
+            rec.logline,
+            rec.poster_url,
+            rec.library_name,
+            rec.summary_json,
+            rec.detail_json,
+            rec.content_sha256,
+            str(rec.updated_at),
+            str(published_at),
+        ],
+    }
+
+
+def sync_d1_records(
+    plan: PublishPlan,
+    cf_bin: Path,
+    *,
+    dry_run: bool,
+    prune_d1: bool = False,
+    local_persist: Path | None = None,
+) -> dict[str, Any]:
+    if not MIGRATIONS_DIR.is_dir():
+        raise FileNotFoundError(f"D1 migrations directory not found: {MIGRATIONS_DIR}")
+
+    to_upsert = [rec for rec in plan.d1_records if rec.action == "upsert"]
+    skipped = len(plan.d1_records) - len(to_upsert)
+
+    env = _cf_env(plan)
+    local_flags = ["--local", "--persist-to", str(local_persist)] if local_persist else []
+    db_target = plan.d1_id
+
+    if dry_run:
+        list_cmd = [
+            str(cf_bin),
+            "d1",
+            "migrations",
+            "list",
+            db_target,
+            "--dir",
+            str(MIGRATIONS_DIR),
+            *local_flags,
+        ]
+        proc = _run_cf_with_retry(list_cmd, env=env, attempts=2, label="D1 migrations list")
+        return {
+            "migrations_preview": proc.stdout.strip(),
+            "upserted": 0,
+            "would_upsert": len(to_upsert),
+            "skipped": skipped,
+            "pruned": 0,
+        }
+
+    apply_cmd = [
+        str(cf_bin),
+        "d1",
+        "migrations",
+        "apply",
+        db_target,
+        "--dir",
+        str(MIGRATIONS_DIR),
+        *local_flags,
+    ]
+    apply_proc = _run_cf_with_retry(apply_cmd, env=env, attempts=3, label="D1 migrations apply")
+
+    library_root = Path(plan.library_root)
+    state = load_publish_state(library_root)
+    d1_state_key = plan.d1_id or plan.d1_name
+    state.setdefault("d1", {}).setdefault(d1_state_key, {})
+
+    now_ms = int(time.time() * 1000)
+    total = len(to_upsert)
+    for idx, rec in enumerate(to_upsert, 1):
+        body = build_upsert_body(rec, now_ms)
+        query_cmd = [
+            str(cf_bin),
+            "d1",
+            "query",
+            db_target,
+            "--body",
+            json.dumps(body, ensure_ascii=False, separators=(",", ":")),
+            *local_flags,
+        ]
+        _run_cf_with_retry(query_cmd, env=env, attempts=3, label=f"D1 upsert {rec.issue_id}")
+        if not local_persist:
+            state["d1"][d1_state_key][rec.issue_id] = {
+                "content_sha256": rec.content_sha256,
+                "updated_at": rec.updated_at,
+                "published_at": now_ms,
+            }
+            save_publish_state(library_root, state)
+        print(
+            f"  [D1 {idx}/{total}] upsert {rec.issue_id} (#{rec.issue_number} {rec.title}, "
+            f"{format_bytes(len(rec.detail_json.encode('utf-8')))})",
+            flush=True,
+        )
+
+    pruned = 0
+    if prune_d1 and plan.d1_records:
+        keep_ids = [rec.issue_id for rec in plan.d1_records]
+        placeholders = ", ".join("?" for _ in keep_ids)
+        prune_body = {
+            "sql": f"DELETE FROM issues WHERE id NOT IN ({placeholders})",
+            "params": keep_ids,
+        }
+        prune_cmd = [
+            str(cf_bin),
+            "d1",
+            "query",
+            db_target,
+            "--body",
+            json.dumps(prune_body, ensure_ascii=False, separators=(",", ":")),
+            *local_flags,
+        ]
+        _run_cf_with_retry(prune_cmd, env=env, attempts=2, label="D1 prune")
+        pruned = 1
+
+    return {
+        "migrations_applied": apply_proc.stdout.strip(),
+        "upserted": total,
+        "would_upsert": total,
+        "skipped": skipped,
+        "pruned": pruned,
+    }
+
+
+def verify_build_output(plan: PublishPlan) -> dict[str, Any]:
+    out_dir = STUDIO_DIR / ".cloudflare" / "output" / "v1" / "workers" / "default"
+    cfg_path = out_dir / "worker.config.json"
+    bundle_path = out_dir / "bundle" / "index.js"
+    assets_dir = out_dir / "assets"
+
+    if not cfg_path.is_file():
+        raise RuntimeError(f"Build Output v1 missing worker.config.json: {cfg_path}")
+    if not bundle_path.is_file() or bundle_path.stat().st_size == 0:
+        raise RuntimeError(f"Build Output v1 missing Worker bundle: {bundle_path}")
+    if not (assets_dir / "index.html").is_file():
+        raise RuntimeError(f"Build Output v1 missing SPA index.html under {assets_dir}")
+
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    if cfg.get("name") != plan.worker_name:
+        raise RuntimeError(f"Worker name mismatch: expected {plan.worker_name!r}, got {cfg.get('name')!r}")
+    if plan.domain:
+        domains = cfg.get("domains") or []
+        if plan.domain not in domains:
+            raise RuntimeError(f"Expected custom domain {plan.domain!r} in worker.config.json, got {domains!r}")
+
+    db_binding = (cfg.get("env") or {}).get("DB") or {}
+    if db_binding.get("type") != "d1":
+        raise RuntimeError(f"Expected D1 binding env.DB in worker.config.json, got {db_binding!r}")
+    if plan.d1_id and db_binding.get("id") != plan.d1_id:
+        raise RuntimeError(f"D1 binding id mismatch: expected {plan.d1_id!r}, got {db_binding.get('id')!r}")
+
+    static_files = sorted(p for p in assets_dir.rglob("*") if p.is_file())
+    static_total_bytes = sum(p.stat().st_size for p in static_files)
+    return {
+        "worker_config": cfg,
+        "bundle_bytes": bundle_path.stat().st_size,
+        "static_file_count": len(static_files),
+        "static_total_bytes": static_total_bytes,
+    }
+
+
 def build_and_deploy_worker(
     plan: PublishPlan,
     cf_bin: Path,
     *,
     dry_run: bool,
-    keep_staged: bool,
 ) -> dict[str, Any]:
-    api_dir = stage_worker_api_files(plan)
-    env = os.environ.copy()
-    env["MOVIE_WORKER_NAME"] = plan.worker_name
-    env["MOVIE_WORKER_DOMAIN"] = plan.domain
-    env["MOVIE_CDN_BASE"] = plan.cdn_base
+    env = _cf_env(plan)
 
-    try:
-        build_cmd = [str(cf_bin), "build", "--mode", "production"]
-        build_proc = subprocess.run(build_cmd, cwd=str(STUDIO_DIR), env=env, capture_output=True, text=True, check=False)
-        if build_proc.returncode != 0:
-            raise RuntimeError(
-                f"cf build failed (exit {build_proc.returncode}):\n{build_proc.stdout}\n{build_proc.stderr}"
-            )
+    build_cmd = [str(cf_bin), "build", "--mode", "production"]
+    build_proc = subprocess.run(build_cmd, cwd=str(STUDIO_DIR), env=env, capture_output=True, text=True, check=False)
+    if build_proc.returncode != 0:
+        raise RuntimeError(
+            f"cf build failed (exit {build_proc.returncode}):\n{build_proc.stdout}\n{build_proc.stderr}"
+        )
 
-        output_info = verify_build_output(plan)
+    output_info = verify_build_output(plan)
 
-        deploy_cmd = [str(cf_bin), "deploy", "--prebuilt", "--mode", "production"]
-        if dry_run:
-            deploy_cmd.append("--dry-run")
-        deploy_proc = subprocess.run(deploy_cmd, cwd=str(STUDIO_DIR), env=env, capture_output=True, text=True, check=False)
-        if deploy_proc.returncode != 0:
-            raise RuntimeError(
-                f"cf deploy failed (exit {deploy_proc.returncode}):\n{deploy_proc.stdout}\n{deploy_proc.stderr}"
-            )
+    deploy_cmd = [str(cf_bin), "deploy", "--prebuilt", "--mode", "production"]
+    if dry_run:
+        deploy_cmd.append("--dry-run")
+    deploy_proc = subprocess.run(deploy_cmd, cwd=str(STUDIO_DIR), env=env, capture_output=True, text=True, check=False)
+    if deploy_proc.returncode != 0:
+        raise RuntimeError(
+            f"cf deploy failed (exit {deploy_proc.returncode}):\n{deploy_proc.stdout}\n{deploy_proc.stderr}"
+        )
 
-        return {
-            "build_output": output_info,
-            "deploy_stdout": deploy_proc.stdout.strip(),
-            "dry_run": dry_run,
-        }
-    finally:
-        if not keep_staged and api_dir.exists():
-            shutil.rmtree(api_dir)
+    return {
+        "build_output": output_info,
+        "deploy_stdout": deploy_proc.stdout.strip(),
+        "dry_run": dry_run,
+    }
 
 
-def print_plan_report(plan: PublishPlan, *, dry_run: bool, skip_r2: bool, skip_worker: bool) -> None:
+def print_plan_report(
+    plan: PublishPlan,
+    *,
+    dry_run: bool,
+    skip_r2: bool,
+    skip_d1: bool,
+    skip_worker: bool,
+) -> None:
     upload_items = [i for i in plan.r2_items if i.action == "upload"]
     skip_items = [i for i in plan.r2_items if i.action == "skip"]
     r2_total_bytes = sum(i.size_bytes for i in plan.r2_items)
     upload_bytes = sum(i.size_bytes for i in upload_items)
     excluded_bytes = sum(i.size_bytes for i in plan.excluded_items)
+
+    d1_upserts = [r for r in plan.d1_records if r.action == "upsert"]
+    d1_skips = len(plan.d1_records) - len(d1_upserts)
 
     cat_summary: dict[str, tuple[int, int]] = {}
     for item in plan.r2_items:
@@ -667,7 +915,8 @@ def print_plan_report(plan: PublishPlan, *, dry_run: bool, skip_r2: bool, skip_w
     mode_label = "DRY-RUN" if dry_run else "LIVE DEPLOY"
     print(f"=== Movie Maker Cloudflare Publish [{mode_label}] ===", flush=True)
     print(f"Library:   {plan.library_root} ({plan.issues_count} issue(s))", flush=True)
-    print(f"Worker:    {plan.worker_name} -> https://{plan.domain or '<workers.dev>'} (No Access / No D1)", flush=True)
+    print(f"Worker:    {plan.worker_name} -> https://{plan.domain or '<workers.dev>'} (Public / No Access)", flush=True)
+    print(f"D1 DB:     {plan.d1_name} ({plan.d1_id or 'local'})", flush=True)
     print(f"R2 Bucket: {plan.r2_bucket} (prefix={plan.r2_prefix!r}) -> {plan.cdn_base}", flush=True)
     print("", flush=True)
 
@@ -684,17 +933,30 @@ def print_plan_report(plan: PublishPlan, *, dry_run: bool, skip_r2: bool, skip_w
     )
     print("", flush=True)
 
-    print("2) Worker Static Assets Classification (edge SPA + pre-compiled JSON, zero D1):", flush=True)
-    print("   - /index.html + /assets/*.{js,css} + worker/index.ts (/api/health)", flush=True)
-    print(f"   - /api/catalog.json ({plan.issues_count} issue summaries)", flush=True)
-    for issue_id in sorted(plan.issue_payloads):
-        print(f"   - /api/issues/{issue_id}.json (media URLs rewritten -> {plan.cdn_base})", flush=True)
+    print("2) D1 Metadata Classification (SQL migrations + issue catalog/detail rows):", flush=True)
+    for rec in plan.d1_records:
+        sz = len(rec.summary_json.encode("utf-8")) + len(rec.detail_json.encode("utf-8"))
+        print(
+            f"   - [{rec.action.upper():<6}] {rec.issue_id} (#{rec.issue_number} {rec.title}, "
+            f"status={rec.status}, payload={format_bytes(sz)})",
+            flush=True,
+        )
+    print(
+        f"   TOTAL D1: {len(plan.d1_records)} issue(s) | to upsert: {len(d1_upserts)} | unchanged cached: {d1_skips}"
+        + (" [SKIPPED by --skip-d1]" if skip_d1 else ""),
+        flush=True,
+    )
+    print("", flush=True)
+
+    print("3) Worker Bundle Classification (edge SPA + D1-backed /api/* routes):", flush=True)
+    print("   - /index.html + /assets/*.{js,css} (Workers Static Assets)", flush=True)
+    print("   - worker/index.ts -> /api/health, /api/catalog.json, /api/issues/:id.json (D1 binding DB)", flush=True)
     if skip_worker:
         print("   [SKIPPED by --skip-worker]", flush=True)
     print("", flush=True)
 
     print(
-        f"3) Local-Only Excluded (NOT uploaded anywhere): "
+        f"4) Local-Only Excluded (NOT uploaded anywhere): "
         f"{len(plan.excluded_items)} file(s), {format_bytes(excluded_bytes)}",
         flush=True,
     )
@@ -707,7 +969,7 @@ def print_plan_report(plan: PublishPlan, *, dry_run: bool, skip_r2: bool, skip_w
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Classify and publish Movie Maker DI Screening Studio to Cloudflare R2 + Workers via cf CLI"
+        description="Classify and publish Movie Maker DI Screening Studio to Cloudflare R2 + D1 + Workers via cf CLI"
     )
     parser.add_argument("library", help="Film library root directory (or single issue folder)")
     parser.add_argument("--bucket", default=None, help="R2 bucket name (overrides .cf-publish.json)")
@@ -715,13 +977,17 @@ def main() -> None:
     parser.add_argument("--worker-name", default=None, help="Cloudflare Worker name (default: movie-maker)")
     parser.add_argument("--domain", default=None, help="Custom domain for Worker, e.g. studio.example.com")
     parser.add_argument("--prefix", default=None, help="R2 object key prefix (default: films)")
-    parser.add_argument("--dry-run", action="store_true", help="Classify, build, and run cf deploy --dry-run (no remote writes)")
-    parser.add_argument("--skip-r2", action="store_true", help="Skip R2 media upload (deploy Worker/JSON only)")
-    parser.add_argument("--skip-worker", action="store_true", help="Upload R2 media only (skip Worker build & deploy)")
+    parser.add_argument("--d1-name", default=None, help="D1 database name (default: movie-maker)")
+    parser.add_argument("--d1-id", default=None, help="D1 database UUID (overrides .cf-publish.json)")
+    parser.add_argument("--dry-run", action="store_true", help="Classify, check migrations, build, and run cf deploy --dry-run (no remote writes)")
+    parser.add_argument("--skip-r2", action="store_true", help="Skip R2 media upload")
+    parser.add_argument("--skip-d1", action="store_true", help="Skip D1 migrations & issue upserts")
+    parser.add_argument("--skip-worker", action="store_true", help="Skip Worker build & deploy")
     parser.add_argument("--force-r2", action="store_true", help="Re-upload all R2 media, ignoring SHA-256 sync cache")
+    parser.add_argument("--force-d1", action="store_true", help="Re-upsert all D1 rows, ignoring SHA-256 sync cache")
+    parser.add_argument("--prune-d1", action="store_true", help="Delete D1 issue rows absent from this library directory")
     parser.add_argument("--skip-validate", action="store_true", help="Skip validate_issue.py gate before publishing")
-    parser.add_argument("--keep-staged", action="store_true", help="Keep studio/public/api/ after build for local inspection")
-    parser.add_argument("--concurrency", type=int, default=4, help="Parallel R2 uploads via cf CLI (default: 4)")
+    parser.add_argument("--concurrency", type=int, default=2, help="Parallel R2 uploads via cf CLI (default: 2)")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON report")
     args = parser.parse_args()
 
@@ -733,11 +999,15 @@ def main() -> None:
     r2_bucket = (args.bucket or os.environ.get("MOVIE_R2_BUCKET") or local_cfg.get("r2_bucket") or "").strip()
     cdn_base = (args.cdn_base or os.environ.get("MOVIE_CDN_BASE") or local_cfg.get("cdn_base") or "").strip()
     r2_prefix = (args.prefix if args.prefix is not None else os.environ.get("MOVIE_R2_PREFIX", local_cfg.get("r2_prefix", "films"))).strip()
+    d1_name = (args.d1_name or os.environ.get("MOVIE_D1_NAME") or local_cfg.get("d1_name") or "movie-maker").strip()
+    d1_id = (args.d1_id or os.environ.get("MOVIE_D1_ID") or local_cfg.get("d1_id") or "").strip()
 
     if not cdn_base:
         raise SystemExit("ERROR: --cdn-base (or cdn_base in .cf-publish.json) is required, e.g. https://cdn.example.com")
     if not args.skip_r2 and not r2_bucket:
         raise SystemExit("ERROR: --bucket (or r2_bucket in .cf-publish.json) is required unless --skip-r2 is set")
+    if (not args.skip_d1 or not args.skip_worker) and not d1_id:
+        raise SystemExit("ERROR: --d1-id (or d1_id in .cf-publish.json) is required unless both --skip-d1 and --skip-worker are set")
 
     if not args.skip_validate:
         report = validate_target(library_root, skip_media=False, probe_media=True)
@@ -757,13 +1027,23 @@ def main() -> None:
         r2_bucket=r2_bucket,
         cdn_base=cdn_base,
         r2_prefix=r2_prefix,
+        d1_name=d1_name,
+        d1_id=d1_id,
         force_r2=args.force_r2,
+        force_d1=args.force_d1,
     )
 
     if not args.as_json:
-        print_plan_report(plan, dry_run=args.dry_run, skip_r2=args.skip_r2, skip_worker=args.skip_worker)
+        print_plan_report(
+            plan,
+            dry_run=args.dry_run,
+            skip_r2=args.skip_r2,
+            skip_d1=args.skip_d1,
+            skip_worker=args.skip_worker,
+        )
 
     cf_bin = get_pinned_cf_bin()
+
     r2_result: dict[str, Any] = {"skipped_stage": args.skip_r2}
     if not args.skip_r2:
         r2_result = upload_r2_items(plan, cf_bin, dry_run=args.dry_run, concurrency=args.concurrency)
@@ -773,14 +1053,18 @@ def main() -> None:
             else:
                 print(f"[R2 DONE] Uploaded {r2_result['uploaded']} file(s), skipped {r2_result['skipped']} cached.", flush=True)
 
+    d1_result: dict[str, Any] = {"skipped_stage": args.skip_d1}
+    if not args.skip_d1:
+        d1_result = sync_d1_records(plan, cf_bin, dry_run=args.dry_run, prune_d1=args.prune_d1)
+        if not args.as_json:
+            if args.dry_run:
+                print(f"[D1 DRY-RUN] Would apply pending migrations and upsert {d1_result['would_upsert']} issue(s), skip {d1_result['skipped']} cached.", flush=True)
+            else:
+                print(f"[D1 DONE] Applied migrations & upserted {d1_result['upserted']} issue(s), skipped {d1_result['skipped']} cached.", flush=True)
+
     worker_result: dict[str, Any] = {"skipped_stage": args.skip_worker}
     if not args.skip_worker:
-        worker_result = build_and_deploy_worker(
-            plan,
-            cf_bin,
-            dry_run=args.dry_run,
-            keep_staged=args.keep_staged,
-        )
+        worker_result = build_and_deploy_worker(plan, cf_bin, dry_run=args.dry_run)
         if not args.as_json:
             out = worker_result["build_output"]
             tag = "WORKER DRY-RUN" if args.dry_run else "WORKER DEPLOYED"
@@ -802,10 +1086,17 @@ def main() -> None:
                     "r2_bucket": plan.r2_bucket,
                     "cdn_base": plan.cdn_base,
                     "r2_prefix": plan.r2_prefix,
+                    "d1_name": plan.d1_name,
+                    "d1_id": plan.d1_id,
                     "issues_count": plan.issues_count,
                     "r2_items": [asdict(i) for i in plan.r2_items],
+                    "d1_records": [
+                        {k: v for k, v in asdict(r).items() if k not in {"summary_json", "detail_json"}}
+                        for r in plan.d1_records
+                    ],
                     "excluded_items": [asdict(i) for i in plan.excluded_items],
                     "r2_result": r2_result,
+                    "d1_result": d1_result,
                     "worker_result": worker_result,
                 },
                 ensure_ascii=False,

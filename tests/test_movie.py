@@ -469,6 +469,8 @@ class MovieTest(unittest.TestCase):
             r2_bucket="demo-bucket",
             cdn_base="https://cdn.example.com",
             r2_prefix="films",
+            d1_name="demo-db",
+            d1_id="00000000-0000-4000-8000-000000000001",
         )
 
         r2_rels = sorted(item.rel_path for item in plan.r2_items)
@@ -494,14 +496,29 @@ class MovieTest(unittest.TestCase):
         self.assertIn("clips/SHOT_01_unused_take.mp4", excluded_rels)
         self.assertIn("project.json", excluded_rels)
 
-        summary = plan.catalog_payload["issues"][0]
+        self.assertEqual(len(plan.d1_records), 1)
+        rec = plan.d1_records[0]
+        self.assertEqual(rec.action, "upsert")
+        self.assertEqual(rec.sort_num, 1)
+        summary = json.loads(rec.summary_json)
         self.assertTrue(summary["posterUrl"].startswith("https://cdn.example.com/films/001-demo/output/cover_3x4.jpg?v="))
-        detail = plan.issue_payloads["001-demo"]["project"]
+        detail = json.loads(rec.detail_json)["project"]
         self.assertTrue(detail["shots"][0]["keyframe_src"].startswith("https://cdn.example.com/films/001-demo/keyframes/KF_SHOT_01.png?v="))
         self.assertTrue(detail["cast"][0]["sample_audio_src"].startswith("https://cdn.example.com/films/001-demo/voices/VOICE_01.wav?v="))
         self.assertTrue(detail["cast"][0]["avatar_src"].startswith("https://cdn.example.com/films/001-demo/assets/CHAR_01.jpg?v="))
 
-        # Incremental SHA-256 sync state should skip unchanged files and re-upload modified ones
+        # Verify SQL migration + parameterized D1 upsert executes cleanly in SQLite
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+        conn.executescript((REPO / "studio/migrations/0001_init.sql").read_text(encoding="utf-8"))
+        body = publish_cf.build_upsert_body(rec, 1798683600000)
+        conn.execute(body["sql"], body["params"])
+        row = conn.execute("SELECT id, sort_num, status, title FROM issues WHERE id = ?", ("001-demo",)).fetchone()
+        conn.close()
+        self.assertEqual(row, ("001-demo", 1, "mastered", "云端发布测试"))
+
+        # Incremental SHA-256 sync state should skip unchanged R2 + D1 items and re-sync modified ones
         publish_cf.save_publish_state(
             lib,
             {
@@ -512,8 +529,26 @@ class MovieTest(unittest.TestCase):
                         for item in plan.r2_items
                     }
                 },
+                "d1": {
+                    "00000000-0000-4000-8000-000000000001": {
+                        rec.issue_id: {"content_sha256": rec.content_sha256}
+                    }
+                },
             },
         )
+        plan_cached = publish_cf.classify_library(
+            lib,
+            worker_name="demo-worker",
+            domain="studio.example.com",
+            r2_bucket="demo-bucket",
+            cdn_base="https://cdn.example.com",
+            r2_prefix="films",
+            d1_name="demo-db",
+            d1_id="00000000-0000-4000-8000-000000000001",
+        )
+        self.assertTrue(all(item.action == "skip" for item in plan_cached.r2_items))
+        self.assertEqual(plan_cached.d1_records[0].action, "skip")
+
         (ep / "clips/SHOT_01.mp4").write_bytes(b"clip-bytes-v2")
         plan2 = publish_cf.classify_library(
             lib,
@@ -522,11 +557,15 @@ class MovieTest(unittest.TestCase):
             r2_bucket="demo-bucket",
             cdn_base="https://cdn.example.com",
             r2_prefix="films",
+            d1_name="demo-db",
+            d1_id="00000000-0000-4000-8000-000000000001",
         )
         by_rel = {item.rel_path: item.action for item in plan2.r2_items}
         self.assertEqual(by_rel["clips/SHOT_01.mp4"], "upload")
         self.assertEqual(by_rel["assets/CHAR_01.jpg"], "skip")
         self.assertEqual(sum(1 for a in by_rel.values() if a == "upload"), 1)
+        # Because clip ?v=<sha8> changed inside detail_json, D1 record automatically flips to upsert
+        self.assertEqual(plan2.d1_records[0].action, "upsert")
 
         plan_forced = publish_cf.classify_library(
             lib,
@@ -535,9 +574,13 @@ class MovieTest(unittest.TestCase):
             r2_bucket="demo-bucket",
             cdn_base="https://cdn.example.com",
             r2_prefix="films",
+            d1_name="demo-db",
+            d1_id="00000000-0000-4000-8000-000000000001",
             force_r2=True,
+            force_d1=True,
         )
         self.assertTrue(all(item.action == "upload" for item in plan_forced.r2_items))
+        self.assertEqual(plan_forced.d1_records[0].action, "upsert")
 
 
 if __name__ == "__main__":

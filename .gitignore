@@ -10,7 +10,6 @@ review/
 node_modules/
 studio/dist/
 studio/.cloudflare/
-studio/public/api/
 .cf-publish.json
 .publish-state.json
 
