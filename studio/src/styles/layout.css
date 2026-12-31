@@ -196,11 +196,11 @@
 }
 
 .fluid-grid.cols-script {
-  grid-template-columns: repeat(auto-fill, minmax(460px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
 }
 
 .fluid-grid.cols-wall {
-  grid-template-columns: repeat(auto-fill, minmax(410px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
 }
 
 /* Full-Bleed Console Multi-Pane Workstations (Stages 02 / 03 / 04 / 05) */
@@ -236,6 +236,8 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
 }
 
@@ -250,6 +252,7 @@
   flex-direction: column;
   min-height: 0;
   min-width: 0;
+  max-width: 100%;
 }
 
 .monitor-top {
@@ -404,6 +407,12 @@
   }
   .nav-bar {
     flex-wrap: wrap;
+    gap: 10px;
+  }
+  .conduit {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .stage-sub {
     max-width: 85vw;
@@ -412,21 +421,39 @@
     height: auto;
     min-height: 0;
   }
+  .console-grid {
+    flex: none;
+  }
   .console-grid.layout-3pane,
   .console-grid.layout-2pane {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .console-grid.mastering-top {
+    min-height: 0;
   }
   .pane-rail {
-    max-height: 220px;
+    max-height: none;
+    overflow: visible;
+  }
+  .pane-inspector {
+    overflow-y: visible;
   }
   .monitor-canvas {
-    min-height: 52vw;
+    flex: none;
+    min-height: 0;
+    padding: 10px 12px;
+  }
+  .viewport-frame {
+    width: 100%;
+    height: auto;
+    max-height: 62vh;
+    aspect-ratio: 16 / 9;
   }
   .mastering-gallery {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .monitor-verdict-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -435,17 +462,163 @@
   .kbd-hint {
     display: none;
   }
+  .telemetry-strip {
+    padding: 5px 12px;
+    gap: 8px;
+  }
+  .nav-bar {
+    padding: 8px 12px;
+  }
+  .stage-toolbar {
+    padding: 7px 12px;
+    gap: 8px;
+  }
   .dossier-strip,
   .fluid-grid.cols-script,
   .fluid-grid.cols-wall {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fluid-grid {
+    padding: 12px;
+    gap: 12px;
+  }
+  .mastering-gallery {
+    padding: 12px;
   }
   .console-dock {
     height: auto;
     padding: 8px 12px;
+    gap: 8px;
     flex-wrap: wrap;
   }
+  .dock-left {
+    flex-shrink: 0;
+  }
+  .dock-right {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
   .stage-root {
-    padding-bottom: 96px;
+    padding-bottom: 112px;
+  }
+  .director-drawer {
+    bottom: 92px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hide-sm {
+    display: none;
+  }
+  .telemetry-strip {
+    padding: 5px 10px;
+    font-size: 10px;
+    overflow: hidden;
+  }
+  .tele-group {
+    gap: 6px;
+  }
+  .tele-btn {
+    padding: 3px 6px;
+    font-size: 10px;
+  }
+  .nav-bar {
+    padding: 7px 10px;
+    gap: 8px;
+  }
+  .brand-block {
+    gap: 9px;
+    width: 100%;
+  }
+  .film-title-row {
+    flex-wrap: wrap;
+    white-space: normal;
+    gap: 4px 8px;
+  }
+  .film-title {
+    font-size: 16.5px;
+  }
+  .stage-title-text {
+    font-size: 12px;
+  }
+  .stage-sub {
+    max-width: 100%;
+    font-size: 10.5px;
+  }
+  .conduit {
+    width: 100%;
+  }
+  .conduit-step {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+  .stage-toolbar {
+    padding: 7px 10px;
+    overflow: hidden;
+  }
+  .tool-group {
+    width: 100%;
+    max-width: 100%;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  .monitor-top {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .monitor-top .tool-group {
+    width: auto;
+  }
+  .monitor-canvas {
+    padding: 8px 10px;
+  }
+  .monitor-footer-box {
+    padding: 10px;
+  }
+  .pane-inspector {
+    padding: 12px 10px;
+  }
+  .dossier-cell {
+    padding: 11px 12px;
+  }
+  .console-dock {
+    padding: 7px 10px;
+    gap: 6px;
+    max-width: 100vw;
+    overflow: hidden;
+  }
+  .console-dock .btn {
+    padding: 6px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .dock-left {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .dock-right {
+    width: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .dock-right .btn-signal {
+    order: -2;
+  }
+  .dock-right #nextPhaseBtn {
+    order: -1;
+  }
+  .stage-root {
+    padding-bottom: 126px;
+  }
+  .director-drawer {
+    bottom: 98px;
+  }
+  .drawer-inner {
+    padding: 10px 12px 12px;
   }
 }

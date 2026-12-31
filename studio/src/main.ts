@@ -152,7 +152,12 @@ function bindStageMediaEvents(): void {
       const idx = Number(item.dataset.idx);
       const isAct = idx === vm.selectedCastingIdx;
       item.classList.toggle("active", isAct);
-      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (isAct)
+        item.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "smooth",
+        });
     }
     const counter = document.querySelector(".pane-rail .pane-head code");
     if (counter)
@@ -240,7 +245,12 @@ function patchChrome(): void {
   if (codeEl) codeEl.textContent = def.code;
   if (subEl) subEl.textContent = def.subtitle;
   if (progEl) progEl.innerHTML = `SIGN-OFF: <b>${prog.done}/${prog.total}</b>`;
-  if (conduitEl) conduitEl.innerHTML = renderConduitItems(vm);
+  if (conduitEl) {
+    conduitEl.innerHTML = renderConduitItems(vm);
+    conduitEl
+      .querySelector<HTMLElement>(".conduit-step.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   if (kbdEl) kbdEl.innerHTML = renderKbdHint(vm);
 
   const prev = vm.getAdjacentPhase(-1);
@@ -284,7 +294,12 @@ function patchReviewStates(): void {
   const progEl = document.getElementById("teleProgress");
   if (progEl) progEl.innerHTML = `SIGN-OFF: <b>${prog.done}/${prog.total}</b>`;
   const conduitEl = document.getElementById("conduitNav");
-  if (conduitEl) conduitEl.innerHTML = renderConduitItems(vm);
+  if (conduitEl) {
+    conduitEl.innerHTML = renderConduitItems(vm);
+    conduitEl
+      .querySelector<HTMLElement>(".conduit-step.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
 
   for (const card of document.querySelectorAll<HTMLElement>("[data-card]")) {
     const id = card.dataset.card ?? "";
@@ -367,7 +382,12 @@ function patchSelection(): void {
       const idx = Number(item.dataset.idx);
       const isAct = idx === vm.selectedScriptIdx;
       item.classList.toggle("active", isAct);
-      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (isAct)
+        item.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "smooth",
+        });
     }
     for (const cell of document.querySelectorAll<HTMLElement>(
       "#scriptFilmstrip .fs-cell",
@@ -419,7 +439,12 @@ function patchSelection(): void {
       const idx = Number(item.dataset.idx);
       const isAct = idx === vm.selectedLookdevIdx;
       item.classList.toggle("active", isAct);
-      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (isAct)
+        item.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "smooth",
+        });
     }
     const counter = document.querySelector(".pane-rail .pane-head code");
     if (counter)
@@ -479,7 +504,12 @@ function patchSelection(): void {
       const idx = Number(item.dataset.idx);
       const isAct = idx === vm.selectedCastingIdx;
       item.classList.toggle("active", isAct);
-      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (isAct)
+        item.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "smooth",
+        });
     }
     const counter = document.querySelector(".pane-rail .pane-head code");
     if (counter)
@@ -524,7 +554,12 @@ function patchSelection(): void {
       const idx = Number(item.dataset.idx);
       const isAct = idx === vm.selectedDailiesIdx;
       item.classList.toggle("active", isAct);
-      if (isAct) item.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (isAct)
+        item.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "smooth",
+        });
     }
     for (const cell of document.querySelectorAll<HTMLElement>(
       "#dailiesFilmstrip .fs-cell",
@@ -652,6 +687,9 @@ function render(reason: ChangeReason): void {
   }
 
   root.innerHTML = renderAppShell(vm);
+  document
+    .querySelector<HTMLElement>("#conduitNav .conduit-step.active")
+    ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   bindStageMediaEvents();
   if (reason === "route") {
     window.scrollTo({ top: 0, behavior: "instant" });

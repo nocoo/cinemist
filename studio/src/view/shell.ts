@@ -49,10 +49,10 @@ export function renderSyncBadge(vm: ScreeningRoomViewModel): string {
     return `<span class="live-dot err"></span><b>DISCONNECTED</b>`;
   }
   if (vm.syncState === "updated") {
-    return `<span class="live-dot ok"></span><b>LIVE SYNC · 已热更新</b>`;
+    return `<span class="live-dot ok"></span><b><span class="hide-sm">LIVE SYNC · </span>已热更新</b>`;
   }
   const modeTag = import.meta.hot ? "LIVE" : "ONLINE";
-  return `<span class="live-dot"></span><b>DI SCREENING STUDIO · ${modeTag}</b>`;
+  return `<span class="live-dot"></span><b><span class="hide-sm">DI SCREENING STUDIO · </span>${modeTag}</b>`;
 }
 
 export function renderKbdHint(vm: ScreeningRoomViewModel): string {
@@ -154,8 +154,8 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
       <div class="telemetry-strip mono">
         <div class="tele-group">
           <span class="tele-item" id="teleSync">${renderSyncBadge(vm)}</span>
-          <span class="tele-sep"></span>
-          <span class="tele-item">LIBRARY: <b>${esc(vm.catalog.libraryName)}</b></span>
+          <span class="tele-sep hide-sm"></span>
+          <span class="tele-item hide-sm">LIBRARY: <b>${esc(vm.catalog.libraryName)}</b></span>
           <span class="tele-item hide-md">ISSUES: <b>${issueCount}</b> · MASTERED: <b>${masteredCount}</b></span>
           <span class="tele-item hide-lg">SCHEMA: <b>JSON-DRIVEN ISOLATED ASSETS</b></span>
         </div>
@@ -220,7 +220,7 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
         ${swatches ? `<span class="tele-item hide-lg">${swatches}</span>` : ""}
       </div>
       <div class="tele-group">
-        <span class="tele-item" id="teleProgress">SIGN-OFF: <b>${prog.done}/${prog.total}</b></span>
+        <span class="tele-item hide-sm" id="teleProgress">SIGN-OFF: <b>${prog.done}/${prog.total}</b></span>
         ${modelText ? `<span class="tele-item hide-xl" title="${esc(modelText)}">ENGINE: <b class="tele-trunc">${esc(modelText)}</b></span>` : ""}
         <button class="tele-btn" type="button" data-action="refresh" title="从磁盘重新读取本期 project.json 与最新素材">${ICONS.refresh} 刷新片源</button>
         <button class="tele-btn" id="themeToggleBtn" type="button" data-action="toggle-theme">${ICONS.sunMoon} ${vm.theme === "dark" ? "暗房模式" : "工程蓝图"}</button>
