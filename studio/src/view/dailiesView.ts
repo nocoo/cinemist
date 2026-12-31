@@ -30,11 +30,19 @@ export function renderDailiesSlateInner(
     <p class="slate-beat">${esc(shot.action || "")}</p>
     ${shot.audio ? `<div class="slate-sub"><b>拟音：</b>${esc(shot.audio)}</div>` : ""}
     ${
-      shot.ref_previews?.length
+      shot.keyframe_src || shot.ref_previews?.length
         ? `<div class="ref-compare-block">
-            <div class="field-kicker mono">LOOKDEV REFS // 定妆母图对照（点击放大）</div>
+            <div class="field-kicker mono">KEYFRAME &amp; LOOKDEV // 分镜关键帧与定妆母图对照（点击放大）</div>
             <div class="ref-strip">
-              ${shot.ref_previews
+              ${
+                shot.keyframe_src
+                  ? `<button class="ref-thumb kf-thumb" type="button" data-action="lightbox" data-src="${esc(shot.keyframe_src)}" data-cap="${esc(shot.id)} 分镜关键帧 · ${esc(shot.scene || "")}" data-meta="STORYBOARD KEYFRAME">
+                      <img src="${esc(shot.keyframe_src)}" alt="" />
+                      <span>KEYFRAME</span>
+                    </button>`
+                  : ""
+              }
+              ${(shot.ref_previews ?? [])
                 .map(
                   (
                     rp,
@@ -146,7 +154,7 @@ export function renderDailiesView(vm: ScreeningRoomViewModel): string {
         s,
         idx,
       ) => `<button class="rail-item${idx === vm.selectedDailiesIdx ? " active" : ""}" type="button" data-action="select-dailies" data-idx="${idx}" data-rail-id="${esc(s.id)}">
-        ${s.ref_previews?.[0]?.src ? `<img class="rail-thumb" src="${esc(s.ref_previews[0].src)}" alt="" loading="lazy" />` : `<div class="rail-thumb empty"></div>`}
+        ${s.keyframe_src || s.ref_previews?.[0]?.src ? `<img class="rail-thumb" src="${esc(s.keyframe_src || s.ref_previews?.[0]?.src)}" alt="" loading="lazy" />` : `<div class="rail-thumb empty"></div>`}
         <div class="rail-info">
           <div class="rail-id">${esc(s.id)} · ${esc(s.duration || "")}S</div>
           <div class="rail-sub">${esc(s.scene || "")}</div>

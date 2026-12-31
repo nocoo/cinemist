@@ -1,7 +1,7 @@
 import { getPrimaryApproveValue } from "../model/phases";
 import type { ShotItem } from "../model/types";
 import type { ScreeningRoomViewModel } from "../viewmodel/screeningRoomVM";
-import { esc, ICONS, renderDecisionDock } from "./html";
+import { esc, ICONS, renderDecisionDock, renderOpticalGuide } from "./html";
 
 function filterShots(
   vm: ScreeningRoomViewModel,
@@ -23,6 +23,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
 
   const allShots = project.shots ?? [];
   const visibleShots = filterShots(vm, allShots);
+  const keyframeCount = allShots.filter((s) => Boolean(s.keyframe_src)).length;
   const models = Object.entries(project.models ?? {});
 
   const dossierHtml = `<section class="dossier-strip">
@@ -31,8 +32,9 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
       <p class="dossier-copy">${esc(project.logline || project.intent || "")}</p>
       <div class="spec-pills">
         <span class="spec-pill">总镜数 ${allShots.length}</span>
-        <span class="spec-pill">美术资产 ${(project.assets ?? []).length}</span>
-        <span class="spec-pill">目标片长 ${esc(project.duration_target || "—")}</span>
+        <span class="spec-pill accent">分镜关键帧 ${keyframeCount}/${allShots.length}</span>
+        <span class="spec-pill">美术定调 ${(project.assets ?? []).length}</span>
+        <span class="spec-pill">片长 ${esc(project.duration_target || "—")}</span>
         <span class="spec-pill">画幅 ${esc(project.aspect || "16:9")}</span>
       </div>
     </div>
@@ -69,7 +71,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
 
   const toolbarHtml = `<div class="stage-toolbar">
     <div class="tool-group">
-      <span class="cond tool-title">SHOT LIST // 分镜头脚本</span>
+      <span class="cond tool-title">STORYBOARD &amp; KEYFRAMES // 剧作分镜与关键帧 (${keyframeCount}/${allShots.length} 图)</span>
       <div class="seg-group" role="tablist" aria-label="分镜筛选">
         ${(
           [
@@ -87,8 +89,9 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
       </div>
     </div>
     <div class="tool-group">
+      <button class="seg-btn${vm.opticalGuideOn ? " active" : ""}" type="button" data-action="toggle-guide">${ICONS.frameGuide} 2.39:1 辅助线</button>
       <div class="seg-group" role="tablist" aria-label="视图模式">
-        <button class="seg-btn${vm.scriptLayout === "grid" ? " active" : ""}" type="button" data-action="script-layout" data-val="grid">${ICONS.grid} 分镜墙</button>
+        <button class="seg-btn${vm.scriptLayout === "grid" ? " active" : ""}" type="button" data-action="script-layout" data-val="grid">${ICONS.grid} 图文分镜墙</button>
         <button class="seg-btn${vm.scriptLayout === "sheet" ? " active" : ""}" type="button" data-action="script-layout" data-val="sheet">${ICONS.sheet} 分镜表</button>
       </div>
     </div>
@@ -107,6 +110,15 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
             <div class="card-code">${esc(s.id)}</div>
             <div class="muted">${esc(s.timecode || "")}</div>
             <div class="tiny-tag">${esc(String(s.mode || "R2V").toUpperCase())}</div>
+          </td>
+          <td class="col-kf">
+            ${
+              s.keyframe_src
+                ? `<button class="sheet-kf-btn" type="button" data-action="lightbox" data-src="${esc(s.keyframe_src)}" data-cap="${esc(s.id)} · ${esc(s.scene || "")} (分镜关键帧)" data-meta="${esc(s.shot_size || "")} · ${esc(s.camera || "")}">
+                    <img src="${esc(s.keyframe_src)}" alt="${esc(s.id)} Keyframe" loading="lazy" />
+                  </button>`
+                : `<div class="sheet-kf-empty mono">待生图</div>`
+            }
           </td>
           <td class="col-scene">
             <div class="row-scene-title">${esc(s.scene || "")}</div>
@@ -133,6 +145,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
           <thead>
             <tr>
               <th>镜号 / 时码</th>
+              <th>关键帧 KEYFRAME</th>
               <th>场次 / 景别 / 运镜</th>
               <th>画面内容与动作</th>
               <th>光影与色彩氛围</th>
@@ -149,6 +162,16 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
   const cardsHtml = visibleShots
     .map((s, idx) => {
       const dec = vm.getDecision(s.id, "script");
+      const kfSlot = s.keyframe_src
+        ? `<div class="media-wrap keyframe-slot">
+            <img src="${esc(s.keyframe_src)}" alt="${esc(s.id)} 分镜关键帧" loading="lazy" data-action="lightbox" data-src="${esc(s.keyframe_src)}" data-cap="${esc(s.id)} · ${esc(s.scene || "")} (分镜关键帧)" data-meta="${esc(s.shot_size || "")} · ${esc(s.camera || "")}" />
+            ${renderOpticalGuide(vm.opticalGuideOn)}
+            <span class="kf-badge mono">KEYFRAME</span>
+          </div>`
+        : `<div class="media-wrap keyframe-pending">
+            <span class="mono muted">KEYFRAME PENDING // 文字分镜确认后生成关键帧</span>
+          </div>`;
+
       return `<article class="shot-card corners" data-card="${esc(s.id)}" data-decision="${esc(dec)}">
         <div class="card-head">
           <div class="card-id-wrap">
@@ -158,6 +181,7 @@ export function renderScriptView(vm: ScreeningRoomViewModel): string {
           <span class="card-tc mono">${esc(s.timecode || "")} · ${esc(s.duration || "")}S · ${esc(String(s.mode || "R2V").toUpperCase())}</span>
         </div>
         <div class="card-body">
+          ${kfSlot}
           <div class="field-row cols-3">
             <div class="field"><label>时长 (SEC)</label><input class="mono" data-edit="${esc(s.id)}" data-field="duration" value="${esc(vm.getEdit(s.id, "duration", s.duration))}" /></div>
             <div class="field"><label>景别 (SHOT SIZE)</label><input data-edit="${esc(s.id)}" data-field="shot_size" value="${esc(vm.getEdit(s.id, "shot_size", s.shot_size))}" /></div>

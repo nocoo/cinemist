@@ -111,10 +111,11 @@ function renderShowcaseCard(item: CatalogIssueSummary): string {
         <div class="tech-cell"><span class="mono muted">画幅与帧率</span><strong class="mono">${esc(item.aspect)} · ${item.fps}.000 FPS</strong></div>
         <div class="tech-cell"><span class="mono muted">叙事形态</span><strong>${esc(item.dialogueMode || "电影短片")}</strong></div>
         <div class="tech-cell"><span class="mono muted">镜数 / 样片</span><strong class="mono">${item.counts.clipsReady}/${item.counts.shots} SHOTS</strong></div>
+        <div class="tech-cell"><span class="mono muted">分镜关键帧</span><strong class="mono">${item.counts.keyframesReady}/${item.counts.shots} KEYFRAMES</strong></div>
         <div class="tech-cell"><span class="mono muted">视觉定调母图</span><strong class="mono">${item.counts.assetsReady}/${item.counts.assets} PLATES</strong></div>
         <div class="tech-cell"><span class="mono muted">无损音频分轨</span><strong class="mono">${item.counts.stemsReady} STEMS · 48KHZ</strong></div>
         ${specEntries
-          .slice(0, 2)
+          .slice(0, 1)
           .map(
             ([k, v]) =>
               `<div class="tech-cell"><span class="mono muted">${esc(k)}</span><strong class="mono">${esc(v)}</strong></div>`,

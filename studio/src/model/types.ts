@@ -44,6 +44,7 @@ export interface ShotItem {
   ref_previews?: ShotRefPreview[];
   clip?: string;
   hd_clip?: string;
+  keyframe?: string;
   clip_src?: string;
   hd_src?: string;
   keyframe_src?: string;
@@ -128,6 +129,7 @@ export interface CatalogIssueSummary {
   ledger: Record<string, string>;
   counts: {
     shots: number;
+    keyframesReady: number;
     clipsReady: number;
     assets: number;
     assetsReady: number;

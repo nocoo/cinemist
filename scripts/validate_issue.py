@@ -118,6 +118,8 @@ def validate_issue(issue_dir: Path, skip_media: bool = False, probe_media: bool 
     media_stats = {
         "assets_total": 0,
         "assets_present": 0,
+        "keyframes_total": 0,
+        "keyframes_present": 0,
         "clips_total": 0,
         "clips_present": 0,
         "stems_total": 0,
@@ -266,6 +268,7 @@ def validate_issue(issue_dir: Path, skip_media: bool = False, probe_media: bool 
         errors.append("shots: required non-empty array")
         shots = []
     media_stats["clips_total"] = len(shots)
+    media_stats["keyframes_total"] = len(shots)
 
     for idx, shot in enumerate(shots):
         if not isinstance(shot, dict):
@@ -288,6 +291,20 @@ def validate_issue(issue_dir: Path, skip_media: bool = False, probe_media: bool 
         for ref in shot.get("refs") or []:
             if asset_ids and ref not in asset_ids:
                 errors.append(f"shots[{sid}].refs: unknown asset reference {ref!r}")
+
+        kf_rel = shot.get("keyframe")
+        kfp = check_isolated_path(kf_rel, issue_dir, f"shots[{sid}].keyframe", errors)
+        if not skip_media:
+            if kfp is not None and kfp.is_file() and kfp.stat().st_size > 0:
+                media_stats["keyframes_present"] += 1
+                if probe_media:
+                    info = ffprobe_info(kfp)
+                    if info and "error" in info:
+                        errors.append(f"shots[{sid}].keyframe: unreadable image ({info['error']})")
+            elif kfp is not None:
+                errors.append(f"shots[{sid}].keyframe: missing keyframe file {kf_rel!r}")
+            elif rank >= STATUS_RANK["mastered"]:
+                warnings.append(f"shots[{sid}].keyframe: recommended storyboard keyframe image")
 
         clip_field = "hd_clip" if shot.get("hd_clip") else "clip"
         p = check_isolated_path(shot.get(clip_field), issue_dir, f"shots[{sid}].{clip_field}", errors)
@@ -464,6 +481,7 @@ def main() -> None:
             print(
                 f"[{badge}] #{item.get('issue_number') or '??'} {item.get('title') or item['issue_dir']} "
                 f"({item.get('id')}, {item.get('date')}, status={item.get('status')}) — "
+                f"keyframes {m['keyframes_present']}/{m['keyframes_total']}, "
                 f"assets {m['assets_present']}/{m['assets_total']}, "
                 f"clips {m['clips_present']}/{m['clips_total']}, "
                 f"stems {m['stems_present']}/{m['stems_total']}, "

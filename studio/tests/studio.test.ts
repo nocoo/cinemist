@@ -19,11 +19,13 @@ describe("multi-issue film library loader", () => {
     try {
       const ep1 = path.join(lib, "001-alpha");
       const ep2 = path.join(lib, "002-beta");
+      fs.mkdirSync(path.join(ep1, "keyframes"), { recursive: true });
       fs.mkdirSync(path.join(ep1, "assets"), { recursive: true });
       fs.mkdirSync(path.join(ep1, "clips"), { recursive: true });
       fs.mkdirSync(path.join(ep1, "output"), { recursive: true });
       fs.mkdirSync(path.join(ep2, "output"), { recursive: true });
 
+      fs.writeFileSync(path.join(ep1, "keyframes/KF_SHOT_01.png"), "fake-kf");
       fs.writeFileSync(path.join(ep1, "assets/CHAR_01.jpg"), "fake-jpg");
       fs.writeFileSync(path.join(ep1, "clips/SHOT_01.mp4"), "fake-mp4");
       fs.writeFileSync(path.join(ep1, "output/cover_3x4.jpg"), "fake-poster-1");
@@ -51,6 +53,7 @@ describe("multi-issue film library loader", () => {
               id: "SHOT_01",
               scene: "开场",
               duration: 6,
+              keyframe: "keyframes/KF_SHOT_01.png",
               refs: ["CHAR_01"],
               clip: "clips/SHOT_01.mp4",
             },
@@ -84,6 +87,7 @@ describe("multi-issue film library loader", () => {
         /^\/media\/002-beta\/output\/cover_3x4\.jpg\?v=\d+$/,
       );
 
+      expect(catalog.issues[1].counts.keyframesReady).toBe(1);
       const { detail } = loadIssuePayload(ep1);
       const assets = detail.project.assets as Array<Record<string, unknown>>;
       expect(String(assets[0].src)).toMatch(

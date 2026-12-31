@@ -24,7 +24,8 @@ description: 为剧情短片、历史志怪片、产品发布片和多镜头视�
 <films-library>/                  # 多期片库根目录（如 films/）
 ├── 001-<slug>/                   # 第 01 期（完全自包含）
 │   ├── project.json              # 本期唯一数据源（Schema v1.0，站点只读此 JSON 即可渲染整期）
-│   ├── assets/                   # 02 视觉定调：角色三视图、场景母图与关键帧
+│   ├── keyframes/                # 01B 分镜关键帧：文字分镜确认后逐镜生成的 16:9 Keyframe 图
+│   ├── assets/                   # 02 视觉定调：角色三视图、场景母图与关键帧锚点
 │   ├── clips/                    # 03 每日样片：逐镜动态视频
 │   ├── audio/                    # 配乐与配音原始母轨（WAV）
 │   ├── output/                   # 04/05 交付物：1080p24 成片、院线级 3:4 海报、4×4 QA 表、stems/
@@ -44,7 +45,7 @@ description: 为剧情短片、历史志怪片、产品发布片和多镜头视�
 | **色彩脚本** | `palette: [{ name, hex }]`（严格 `#RRGGBB`） | 驱动大厅色带、监看室色彩锚点与全局提示词统一 |
 | **院线级竖版海报** | `poster: "output/cover_3x4.jpg"`（同时写入 `cut.cover` / `delivery.cover`） | 驱动大厅 3:4 海报展映与点击进入入口；**必须按院线级关键帧海报标准专门设计生成**（3:4 竖版 `1536×2048` 起，融汇真实角色与核心意象、书法/排版级片名与底部演职栏），严禁只截单帧叠廉价文字 |
 | **视觉定调资产** | `assets: [{ id, role, model, aspect, file, refs, prompt }]` | 驱动 02 视觉定调监看台及 03 每日样片母图对照；`id` 唯一 |
-| **逐镜分镜与样片** | `shots: [{ id, scene, timecode, duration, mode, shot_size, camera, action, lighting, audio, refs, clip, trim_start, trim_end, xfade_after }]` | 驱动 01 分镜墙/分镜表与 03 连播时间轴；`refs` 必须全部命中已定义的 `assets[].id` |
+| **逐镜分镜与关键帧** | `shots: [{ id, scene, timecode, duration, mode, shot_size, camera, action, lighting, audio, keyframe, refs, clip, trim_start, trim_end, xfade_after }]` | 先写文字分镜给用户确认（`01A`），确认后再逐镜生图写入 `keyframe`（`01B`，如 `keyframes/KF_SHOT_01.png`）；已完成期数在 01 剧作与分镜同屏展示「脚本 + Keyframe 关键帧图」；`refs` 必须命中 `assets[].id` |
 | **精剪混录与母版** | `cut: { video, cover, qa_sheet, specs, stems }`, `delivery: { video, cover, qa_sheet, specs, ledger }` | 驱动 04 多轨互斥独奏监听、05 母版质检与大厅台账展示 |
 
 ### 强制校验与审片室启动（每更新 `project.json` 或新素材后必跑）
@@ -63,7 +64,7 @@ python3.11 -B scripts/review.py /path/to/<films-library> --open
 
 - **外层大厅（`#/`）**：以 3:4 院线海报展示所有期数、制片日期、技术规格、色板与台账；点击海报或工序快捷入口直接进入该期的统一 DI 审片室。
 - **单期五大影视制片工序（`#/film/<id>/<phase>`）**：
-  1. **01 剧作与分镜（`script` · `PRE-PROD // STORYBOARD`）**：全宽 4 栏制片档案 + 分镜墙/表格式分镜单原地修订。
+  1. **01 剧作与分镜（`script` · `PRE-PROD // STORYBOARD`）**：分两步推进——先交付文字分镜表（`01A`）供导演逐镜修订确认，确认后再逐镜生图生成 16:9 分镜关键帧（`01B`，`keyframes/KF_SHOT_XX.*`）；已生成的期数在「图文分镜墙 / 分镜表」中同时展示文字脚本与关键帧大图。
   2. **02 视觉定调（`lookdev` · `ART // LOOKDEV`）**：满屏三栏 DI 监看台、`2.39:1` 光学辅助线、全屏灯箱与图墙全览。
   3. **03 每日样片（`dailies` · `PROD // DAILIES`）**：比例光学时间轴连续串播、侧栏对照第 02 阶段定妆母图与 `IN / OUT / XFADE` 剪点微调。
   4. **04 精剪与混录（`mixing` · `POST // FINE CUT & MIX`）**：24fps 精剪合版监看、无损音频分轨互斥独奏监听（`mix / score / foley`）与海报/抽帧复核。

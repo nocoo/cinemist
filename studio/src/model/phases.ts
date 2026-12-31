@@ -26,9 +26,9 @@ export const PHASES: readonly PhaseDefinition[] = [
     index: "01",
     code: "PRE-PROD // STORYBOARD",
     shortLabel: "剧作分镜",
-    title: "剧作与分镜脚本",
+    title: "剧作与分镜关键帧",
     subtitle:
-      "核定故事弧线、色彩脚本、声音架构与分镜头脚本 · 支持原地修订参数与逐镜定稿",
+      "先核定文字分镜，确认后逐镜生成 16:9 Keyframe 关键帧 · 图文对照修订并定稿",
     decisions: [
       { value: "lock", label: "定稿", code: "LOCK", tone: "ok" },
       { value: "revise", label: "修改脚本", code: "REVISE", tone: "warn" },

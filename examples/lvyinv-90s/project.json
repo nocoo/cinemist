@@ -152,7 +152,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 6.95,
-      "xfade_after": 0.35
+      "xfade_after": 0.35,
+      "keyframe": "keyframes/KF_SHOT_01.jpg"
     },
     {
       "id": "SHOT_02",
@@ -171,7 +172,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 5.95,
-      "xfade_after": 0.25
+      "xfade_after": 0.25,
+      "keyframe": "keyframes/KF_SHOT_02.png"
     },
     {
       "id": "SHOT_03",
@@ -190,7 +192,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 6.95,
-      "xfade_after": 0.3
+      "xfade_after": 0.3,
+      "keyframe": "keyframes/KF_SHOT_03.png"
     },
     {
       "id": "SHOT_04",
@@ -209,7 +212,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 7.95,
-      "xfade_after": 0.3
+      "xfade_after": 0.3,
+      "keyframe": "keyframes/KF_SHOT_04.png"
     },
     {
       "id": "SHOT_05",
@@ -229,7 +233,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 7.95,
-      "xfade_after": 0.2
+      "xfade_after": 0.2,
+      "keyframe": "keyframes/KF_SHOT_05.png"
     },
     {
       "id": "SHOT_06",
@@ -248,7 +253,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 6.95,
-      "xfade_after": 0.08
+      "xfade_after": 0.08,
+      "keyframe": "keyframes/KF_SHOT_06.png"
     },
     {
       "id": "SHOT_07",
@@ -267,7 +273,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 4.95,
-      "xfade_after": 0.08
+      "xfade_after": 0.08,
+      "keyframe": "keyframes/KF_SHOT_07.png"
     },
     {
       "id": "SHOT_08",
@@ -286,7 +293,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 5.95,
-      "xfade_after": 0.15
+      "xfade_after": 0.15,
+      "keyframe": "keyframes/KF_SHOT_08.png"
     },
     {
       "id": "SHOT_09",
@@ -306,7 +314,8 @@
       ],
       "trim_start": 0.1,
       "trim_end": 6.9,
-      "xfade_after": 0.25
+      "xfade_after": 0.25,
+      "keyframe": "keyframes/KF_SHOT_09.png"
     },
     {
       "id": "SHOT_10",
@@ -324,7 +333,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 6.95,
-      "xfade_after": 0.25
+      "xfade_after": 0.25,
+      "keyframe": "keyframes/KF_SHOT_10.jpg"
     },
     {
       "id": "SHOT_11",
@@ -344,7 +354,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 6.95,
-      "xfade_after": 0.3
+      "xfade_after": 0.3,
+      "keyframe": "keyframes/KF_SHOT_11.png"
     },
     {
       "id": "SHOT_12A",
@@ -362,7 +373,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 4.85,
-      "xfade_after": 0.3
+      "xfade_after": 0.3,
+      "keyframe": "keyframes/KF_SHOT_12A.jpg"
     },
     {
       "id": "SHOT_12B",
@@ -381,7 +393,8 @@
       ],
       "trim_start": 0.05,
       "trim_end": 5.4,
-      "xfade_after": 0.15
+      "xfade_after": 0.15,
+      "keyframe": "keyframes/KF_SHOT_12B.jpg"
     },
     {
       "id": "SHOT_12C",
@@ -399,7 +412,8 @@
       ],
       "trim_start": 0.95,
       "trim_end": 5.95,
-      "xfade_after": 0.85
+      "xfade_after": 0.85,
+      "keyframe": "keyframes/KF_SHOT_12C.jpg"
     }
   ],
   "cut": {

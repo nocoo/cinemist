@@ -76,6 +76,7 @@ export interface CatalogIssueSummary {
   ledger: Record<string, string>;
   counts: {
     shots: number;
+    keyframesReady: number;
     clipsReady: number;
     assets: number;
     assetsReady: number;
@@ -203,6 +204,7 @@ export function loadIssuePayload(issueDir: string): {
     ? (data.shots as Array<Record<string, unknown>>)
     : [];
   let clipsReady = 0;
+  let keyframesReady = 0;
 
   for (const shot of shots) {
     const clipRes = toIsolatedMediaUrl(issueId, shot.clip, issueDir);
@@ -212,6 +214,7 @@ export function loadIssuePayload(issueDir: string): {
     shot.hd_src = hdRes.url;
     shot.keyframe_src = kfRes.url;
     if (clipRes.exists || hdRes.exists) clipsReady += 1;
+    if (kfRes.exists) keyframesReady += 1;
 
     const refs = Array.isArray(shot.refs) ? (shot.refs as string[]) : [];
     shot.ref_previews = refs
@@ -315,6 +318,7 @@ export function loadIssuePayload(issueDir: string): {
     ledger,
     counts: {
       shots: shots.length,
+      keyframesReady,
       clipsReady,
       assets: assets.length,
       assetsReady,
@@ -579,6 +583,7 @@ export function filmProjectPlugin(fallbackDir: string): Plugin {
       for (const issueDir of discoverIssueDirs(libraryRoot)) {
         watchTarget(issueDir);
         for (const sub of [
+          "keyframes",
           "assets",
           "clips",
           "audio",
