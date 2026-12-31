@@ -9,6 +9,10 @@ import {
 import { ReviewStore } from "../model/reviewStore";
 import {
   getTrackedIds,
+  type AppRoute,
+  type CatalogEnvelope,
+  type LobbyFilterMode,
+  type LobbyLayoutMode,
   type MediaLayoutMode,
   type PhaseReviewState,
   type ProjectEnvelope,
@@ -33,6 +37,8 @@ type Listener = (reason: ChangeReason) => void;
 
 export type ChangeReason =
   | "init"
+  | "route"
+  | "catalog"
   | "project"
   | "phase"
   | "selection"
@@ -43,14 +49,42 @@ export type ChangeReason =
   | "lightbox"
   | "sync";
 
+interface ParsedHash {
+  route: AppRoute;
+  issueId: string | null;
+  phase: PhaseKey;
+}
+
+export function parseHashRoute(hash: string): ParsedHash {
+  const cleaned = hash.replace(/^#\/?/, "").trim();
+  if (!cleaned) {
+    return { route: "lobby", issueId: null, phase: "script" };
+  }
+  const parts = cleaned.split("/").filter(Boolean);
+  if (parts[0] === "film" && parts[1]) {
+    const issueId = decodeURIComponent(parts[1]);
+    const phase = parts[2] && isPhaseKey(parts[2]) ? parts[2] : "script";
+    return { route: "film", issueId, phase };
+  }
+  return { route: "lobby", issueId: null, phase: "script" };
+}
+
 export class ScreeningRoomViewModel {
+  route: AppRoute = "lobby";
+  catalog: CatalogEnvelope | null = null;
+  activeIssueId: string | null = null;
   envelope: ProjectEnvelope | null = null;
   errorMessage = "";
   syncState: SyncState = "loading";
   activePhase: PhaseKey = "script";
   theme: ThemeMode = ReviewStore.loadTheme();
 
-  // Interactive per-stage view state
+  // Lobby state
+  lobbyLayout: LobbyLayoutMode = "showcase";
+  lobbyFilter: LobbyFilterMode = "all";
+  lobbyQuery = "";
+
+  // Screening room state
   selectedLookdevIdx = 0;
   selectedDailiesIdx = 0;
   dailiesAutoplayPending = false;
@@ -81,71 +115,78 @@ export class ScreeningRoomViewModel {
 
   async init(): Promise<void> {
     this.applyThemeDom();
-    this.readHashPhase();
+    const parsed = parseHashRoute(window.location.hash);
+    this.route = parsed.route;
+    this.activeIssueId = parsed.issueId;
+    this.activePhase = parsed.phase;
+
     window.addEventListener("hashchange", () => {
-      if (this.readHashPhase()) this.emit("phase");
+      void this.handleHashChange();
     });
 
-    await this.fetchProject(false);
+    await this.refreshAll(false);
 
     if (import.meta.hot) {
-      import.meta.hot.on("movie:project-updated", () => {
-        void this.fetchProject(true);
+      import.meta.hot.on("movie:library-updated", () => {
+        void this.refreshAll(true);
       });
     }
   }
 
-  async fetchProject(isHotUpdate: boolean): Promise<void> {
+  private async handleHashChange(): Promise<void> {
+    const parsed = parseHashRoute(window.location.hash);
+    if (parsed.route === "lobby") {
+      this.route = "lobby";
+      this.directorNoteOpen = false;
+      this.updateTitle();
+      this.emit("route");
+      return;
+    }
+    if (parsed.issueId) {
+      const sameIssue =
+        parsed.issueId === this.activeIssueId && this.envelope !== null;
+      this.route = "film";
+      this.activeIssueId = parsed.issueId;
+      this.activePhase = parsed.phase;
+      if (sameIssue) {
+        this.updateTitle();
+        this.emit("phase");
+      } else {
+        await this.fetchIssue(parsed.issueId, false);
+        this.emit("route");
+      }
+    }
+  }
+
+  async refreshAll(isHotUpdate: boolean): Promise<void> {
     if (!isHotUpdate) {
       this.syncState = "loading";
       this.emit("sync");
     }
     try {
-      const res = await fetch(`/api/project?t=${Date.now()}`, {
+      const res = await fetch(`/api/catalog?t=${Date.now()}`, {
         cache: "no-store",
       });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${await res.text()}`);
-      }
-      const env = (await res.json()) as ProjectEnvelope;
-      const isNewProject =
-        !this.envelope || this.envelope.project.id !== env.project.id;
-      this.envelope = env;
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+      this.catalog = (await res.json()) as CatalogEnvelope;
       this.errorMessage = "";
 
-      if (isNewProject || !this.store) {
-        this.store = new ReviewStore(env.project);
-        this.phaseStates = {};
-        for (const def of PHASES) {
-          this.phaseStates[def.key] = this.store.load(def.key);
-        }
+      if (this.route === "film" && this.activeIssueId) {
+        await this.fetchIssue(this.activeIssueId, isHotUpdate);
+      } else {
+        this.syncState = isHotUpdate ? "updated" : "live";
+        this.updateTitle();
+        this.emit(isHotUpdate ? "catalog" : "init");
       }
-
-      if (!env.availability[this.activePhase]) {
-        const firstAvailable =
-          PHASES.find((p) => env.availability[p.key])?.key ?? "script";
-        this.activePhase = firstAvailable;
-      }
-
-      const assetCount = env.project.assets?.length ?? 0;
-      const playableCount = this.getPlayableShots().length;
-      if (assetCount > 0 && this.selectedLookdevIdx >= assetCount)
-        this.selectedLookdevIdx = 0;
-      if (playableCount > 0 && this.selectedDailiesIdx >= playableCount)
-        this.selectedDailiesIdx = 0;
-
-      this.syncState = isHotUpdate ? "updated" : "live";
-      this.updateTitle();
-      this.emit(isHotUpdate ? "project" : "init");
 
       if (isHotUpdate) {
-        this.showToast("片源已动态热更新 · 审片批注保持同步", "cyan");
+        this.showToast("片库与片源已自动热更新", "cyan");
         setTimeout(() => {
           if (this.syncState === "updated") {
             this.syncState = "live";
             this.emit("sync");
           }
-        }, 2600);
+        }, 2500);
       }
     } catch (err) {
       this.syncState = "error";
@@ -154,19 +195,118 @@ export class ScreeningRoomViewModel {
     }
   }
 
-  private readHashPhase(): boolean {
-    const raw = window.location.hash.replace(/^#\/?/, "").trim();
-    if (isPhaseKey(raw) && raw !== this.activePhase) {
-      this.activePhase = raw;
-      return true;
+  async fetchIssue(issueId: string, isHotUpdate: boolean): Promise<void> {
+    const res = await fetch(
+      `/api/issues/${encodeURIComponent(issueId)}?t=${Date.now()}`,
+      {
+        cache: "no-store",
+      },
+    );
+    if (!res.ok) {
+      this.route = "lobby";
+      this.activeIssueId = null;
+      this.envelope = null;
+      window.history.replaceState(null, "", "#/");
+      this.showToast(`未找到该期片源：${issueId}`, "signal");
+      this.syncState = "live";
+      this.updateTitle();
+      this.emit("route");
+      return;
     }
-    return false;
+
+    const env = (await res.json()) as ProjectEnvelope;
+    const isNewIssue = !this.envelope || this.envelope.issueId !== env.issueId;
+    this.envelope = env;
+    this.activeIssueId = env.issueId;
+
+    if (isNewIssue || !this.store) {
+      this.store = new ReviewStore(env.project);
+      this.phaseStates = {};
+      for (const def of PHASES) {
+        this.phaseStates[def.key] = this.store.load(def.key);
+      }
+      this.selectedLookdevIdx = 0;
+      this.selectedDailiesIdx = 0;
+      this.directorNoteOpen = false;
+    }
+
+    if (!env.availability[this.activePhase]) {
+      const firstAvailable =
+        PHASES.find((p) => env.availability[p.key])?.key ?? "script";
+      this.activePhase = firstAvailable;
+    }
+
+    const assetCount = env.project.assets?.length ?? 0;
+    const playableCount = this.getPlayableShots().length;
+    if (assetCount > 0 && this.selectedLookdevIdx >= assetCount)
+      this.selectedLookdevIdx = 0;
+    if (playableCount > 0 && this.selectedDailiesIdx >= playableCount)
+      this.selectedDailiesIdx = 0;
+
+    this.syncState = isHotUpdate ? "updated" : "live";
+    this.updateTitle();
+    this.emit(isHotUpdate ? "project" : "route");
+  }
+
+  async openIssue(issueId: string, phase: PhaseKey = "script"): Promise<void> {
+    this.route = "film";
+    this.activeIssueId = issueId;
+    this.activePhase = phase;
+    window.history.pushState(
+      null,
+      "",
+      `#/film/${encodeURIComponent(issueId)}/${phase}`,
+    );
+    if (this.envelope && this.envelope.issueId === issueId) {
+      this.updateTitle();
+      this.emit("route");
+      return;
+    }
+    this.syncState = "loading";
+    this.emit("sync");
+    try {
+      await this.fetchIssue(issueId, false);
+    } catch (err) {
+      this.syncState = "error";
+      this.errorMessage = err instanceof Error ? err.message : String(err);
+      this.emit("sync");
+    }
+  }
+
+  goLobby(): void {
+    if (this.route === "lobby") return;
+    this.route = "lobby";
+    this.directorNoteOpen = false;
+    window.history.pushState(null, "", "#/");
+    this.updateTitle();
+    this.emit("route");
   }
 
   private updateTitle(): void {
+    if (this.route === "lobby") {
+      document.title = "剧目放映厅 · Movie Maker DI Studio";
+      return;
+    }
     const title = this.envelope?.project.title || "Movie Maker";
     const def = PHASE_MAP[this.activePhase];
-    document.title = `${def.index} ${def.shortLabel} · 《${title}》 DI 审片控制台`;
+    document.title = `${def.index} ${def.shortLabel} · 《${title}》 DI 审片室`;
+  }
+
+  setLobbyLayout(mode: LobbyLayoutMode): void {
+    if (this.lobbyLayout === mode) return;
+    this.lobbyLayout = mode;
+    this.emit("layout");
+  }
+
+  setLobbyFilter(filter: LobbyFilterMode): void {
+    if (this.lobbyFilter === filter) return;
+    this.lobbyFilter = filter;
+    this.emit("layout");
+  }
+
+  setLobbyQuery(query: string): void {
+    this.lobbyQuery = query;
+    this.emit("layout");
   }
 
   setPhase(phase: PhaseKey): void {
@@ -174,7 +314,13 @@ export class ScreeningRoomViewModel {
     if (phase === this.activePhase) return;
     this.activePhase = phase;
     this.dailiesAutoplayPending = false;
-    window.history.replaceState(null, "", `#${phase}`);
+    if (this.activeIssueId) {
+      window.history.replaceState(
+        null,
+        "",
+        `#/film/${encodeURIComponent(this.activeIssueId)}/${phase}`,
+      );
+    }
     this.updateTitle();
     this.emit("phase");
   }

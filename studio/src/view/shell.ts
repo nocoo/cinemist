@@ -2,6 +2,7 @@ import { PHASE_MAP, PHASES, type PhaseKey } from "../model/phases";
 import type { ScreeningRoomViewModel } from "../viewmodel/screeningRoomVM";
 import { renderDailiesView } from "./dailiesView";
 import { esc, ICONS } from "./html";
+import { renderLobbyContent } from "./lobbyView";
 import { renderLookdevView } from "./lookdevView";
 import { renderMasteringView } from "./masteringView";
 import { renderMixingView } from "./mixingView";
@@ -47,7 +48,7 @@ export function renderSyncBadge(vm: ScreeningRoomViewModel): string {
   if (vm.syncState === "updated") {
     return `<span class="live-dot ok"></span><b>LIVE SYNC · 已热更新</b>`;
   }
-  return `<span class="live-dot"></span><b>DI SCREENING CONSOLE · LIVE</b>`;
+  return `<span class="live-dot"></span><b>DI SCREENING STUDIO · LIVE</b>`;
 }
 
 export function renderKbdHint(phase: PhaseKey): string {
@@ -78,32 +79,93 @@ export function renderActiveStage(vm: ScreeningRoomViewModel): string {
   }
 }
 
+function renderSharedOverlays(vm: ScreeningRoomViewModel): string {
+  return `<div class="lightbox${vm.lightbox ? " open" : ""}" id="lightbox" role="dialog" aria-modal="true" aria-label="全屏光学灯箱">
+    <div class="lightbox-frame corners">
+      <img id="lbImg" src="${esc(vm.lightbox?.src || "")}" alt="${esc(vm.lightbox?.caption || "")}" />
+    </div>
+    <div class="lightbox-bar mono">
+      <span id="lbCap">${esc(vm.lightbox?.caption || "")}</span>
+      <span class="muted" id="lbMeta">${esc(vm.lightbox?.meta || "")}</span>
+      <button class="btn btn-ghost" type="button" data-action="close-lightbox">ESC 关闭灯箱</button>
+    </div>
+  </div>
+  <div class="toast${vm.toast ? ` show tone-${vm.toast.tone}` : ""}" id="toast" role="status" aria-live="polite">${esc(vm.toast?.message || "")}</div>`;
+}
+
 export function renderAppShell(vm: ScreeningRoomViewModel): string {
-  if (vm.syncState === "error" && !vm.envelope) {
+  if (vm.syncState === "error" && !vm.catalog && !vm.envelope) {
     return `<div class="fatal-shell">
       <div class="fatal-box corners">
-        <div class="cell-head"><span>DI CONSOLE // CONNECTION ERROR</span><code class="mono">API/PROJECT</code></div>
-        <h1>无法加载影片工程配置</h1>
+        <div class="cell-head"><span>DI STUDIO // CONNECTION ERROR</span><code class="mono">API/CATALOG</code></div>
+        <h1>无法连接片库服务</h1>
         <p class="mono muted">${esc(vm.errorMessage)}</p>
-        <button class="btn btn-signal" type="button" data-action="refresh">${ICONS.refresh} 重新加载片源</button>
+        <button class="btn btn-signal" type="button" data-action="refresh">${ICONS.refresh} 重新连接片库</button>
       </div>
     </div>`;
   }
 
-  if (!vm.envelope) {
+  if (!vm.catalog) {
     return `<div class="fatal-shell">
       <div class="fatal-box">
-        <div class="cell-head"><span>DI SCREENING CONSOLE</span><code class="mono">BOOTING</code></div>
-        <p class="mono muted">正在动态加载影片工程与资产清单...</p>
+        <div class="cell-head"><span>DI SCREENING STUDIO</span><code class="mono">BOOTING</code></div>
+        <p class="mono muted">正在扫描片库与每期独立 project.json 清单...</p>
       </div>
     </div>`;
   }
 
+  // =========================================================================
+  // ROUTE A: MULTI-ISSUE CINEMA LOBBY (剧目放映厅)
+  // =========================================================================
+  if (vm.route === "lobby" || !vm.envelope) {
+    const issueCount = vm.catalog.issues.length;
+    const masteredCount = vm.catalog.issues.filter(
+      (i) => i.status === "mastered",
+    ).length;
+    return `<header class="console-top">
+      <div class="telemetry-strip mono">
+        <div class="tele-group">
+          <span class="tele-item" id="teleSync">${renderSyncBadge(vm)}</span>
+          <span class="tele-sep"></span>
+          <span class="tele-item">LIBRARY: <b>${esc(vm.catalog.libraryName)}</b></span>
+          <span class="tele-item hide-md">ISSUES: <b>${issueCount}</b> · MASTERED: <b>${masteredCount}</b></span>
+          <span class="tele-item hide-lg">SCHEMA: <b>JSON-DRIVEN ISOLATED ASSETS</b></span>
+        </div>
+        <div class="tele-group">
+          <button class="tele-btn" type="button" data-action="refresh" title="重新扫描片库目录与所有期数 project.json">${ICONS.refresh} 刷新片库</button>
+          <button class="tele-btn" id="themeToggleBtn" type="button" data-action="toggle-theme">${ICONS.sunMoon} ${vm.theme === "dark" ? "暗房模式" : "工程蓝图"}</button>
+        </div>
+      </div>
+
+      <div class="nav-bar">
+        <div class="brand-block">
+          <div class="stage-index lobby-mark"><span>DI</span></div>
+          <div class="brand-text">
+            <div class="film-title-row">
+              <h1 class="film-title">剧目放映厅</h1>
+              <span class="stage-title-text">多期电影短片审片与母版档案库</span>
+              <span class="stage-code mono hide-lg">REPERTOIRE HALL // MULTI-ISSUE ARCHIVE</span>
+            </div>
+            <div class="stage-sub">每一期完全由独立目录的 project.json 与私有素材动态渲染 · 点击院线海报进入当期全流程 DI 审片室</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="lobby-root" id="stageRoot">${renderLobbyContent(vm)}</main>
+    ${renderSharedOverlays(vm)}`;
+  }
+
+  // =========================================================================
+  // ROUTE B: PER-ISSUE 5-PHASE DI SCREENING ROOM
+  // =========================================================================
   const { project, projectDirName } = vm.envelope;
   const def = PHASE_MAP[vm.activePhase];
   const prog = vm.getPhaseProgress(vm.activePhase);
   const prevPhase = vm.getAdjacentPhase(-1);
   const nextPhase = vm.getAdjacentPhase(1);
+  const issueNo = project.issue?.number || "01";
+  const issueDate = project.issue?.date || "";
   const modelText = Object.values(project.models ?? {})
     .filter(Boolean)
     .map((m) => String(m).replace(/\s*\([^)]*\)/g, ""))
@@ -121,16 +183,18 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
   return `<header class="console-top">
     <div class="telemetry-strip mono">
       <div class="tele-group">
-        <span class="tele-item" id="teleSync">${renderSyncBadge(vm)}</span>
+        <button class="tele-btn lobby-back-btn" type="button" data-action="go-lobby" title="返回多期剧目放映厅">${ICONS.chevronLeft} 片目大厅 (${vm.catalog.issues.length})</button>
         <span class="tele-sep"></span>
-        <span class="tele-item">PROJECT: <b>${esc(projectDirName)}</b></span>
-        <span class="tele-item hide-md">FORMAT: <b>${esc(project.aspect || "16:9")} · 24.000 FPS · ${esc(project.duration_target || "—")}</b></span>
+        <span class="tele-item" id="teleSync">${renderSyncBadge(vm)}</span>
+        <span class="tele-sep hide-md"></span>
+        <span class="tele-item hide-md">ISSUE: <b>NO.${esc(issueNo)}${issueDate ? ` · ${esc(issueDate)}` : ""}</b> (${esc(projectDirName)})</span>
+        <span class="tele-item hide-lg">FORMAT: <b>${esc(project.aspect || "16:9")} · ${project.fps || 24}.000 FPS · ${esc(project.duration_target || "—")}</b></span>
         ${swatches ? `<span class="tele-item hide-lg">${swatches}</span>` : ""}
       </div>
       <div class="tele-group">
         <span class="tele-item" id="teleProgress">SIGN-OFF: <b>${prog.done}/${prog.total}</b></span>
         ${modelText ? `<span class="tele-item hide-xl" title="${esc(modelText)}">ENGINE: <b class="tele-trunc">${esc(modelText)}</b></span>` : ""}
-        <button class="tele-btn" type="button" data-action="refresh" title="从磁盘重新读取 project.json 与最新素材">${ICONS.refresh} 刷新片源</button>
+        <button class="tele-btn" type="button" data-action="refresh" title="从磁盘重新读取本期 project.json 与最新素材">${ICONS.refresh} 刷新片源</button>
         <button class="tele-btn" id="themeToggleBtn" type="button" data-action="toggle-theme">${ICONS.sunMoon} ${vm.theme === "dark" ? "暗房模式" : "工程蓝图"}</button>
       </div>
     </div>
@@ -159,7 +223,7 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
         <span>DIRECTOR'S SCREENING NOTES // ${esc(def.index)} ${esc(def.shortLabel)} · 导演审片总批注</span>
         <button class="btn-mini" type="button" data-action="toggle-director-note">收起</button>
       </div>
-      <textarea class="note-box" id="directorNoteInput" rows="3" placeholder="记录本阶段的整体节奏、光色定调、混录平衡或放行推进指令（例如：除退回重拍镜头外全部签核通过，推进下一工序）...">${esc(vm.getPhaseState(vm.activePhase).directorNote)}</textarea>
+      <textarea class="note-box" id="directorNoteInput" rows="3" placeholder="记录本阶段的整体节奏、光色定调、混录平衡或放行推进指令...">${esc(vm.getPhaseState(vm.activePhase).directorNote)}</textarea>
     </div>
   </section>
 
@@ -191,16 +255,5 @@ export function renderAppShell(vm: ScreeningRoomViewModel): string {
     </div>
   </footer>
 
-  <div class="lightbox${vm.lightbox ? " open" : ""}" id="lightbox" role="dialog" aria-modal="true" aria-label="全屏光学灯箱">
-    <div class="lightbox-frame corners">
-      <img id="lbImg" src="${esc(vm.lightbox?.src || "")}" alt="${esc(vm.lightbox?.caption || "")}" />
-    </div>
-    <div class="lightbox-bar mono">
-      <span id="lbCap">${esc(vm.lightbox?.caption || "")}</span>
-      <span class="muted" id="lbMeta">${esc(vm.lightbox?.meta || "")}</span>
-      <button class="btn btn-ghost" type="button" data-action="close-lightbox">ESC 关闭灯箱</button>
-    </div>
-  </div>
-
-  <div class="toast${vm.toast ? ` show tone-${vm.toast.tone}` : ""}" id="toast" role="status" aria-live="polite">${esc(vm.toast?.message || "")}</div>`;
+  ${renderSharedOverlays(vm)}`;
 }

@@ -2,68 +2,99 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { loadProjectPayload, resolveProjectDir } from "../server/filmPlugin";
+import {
+  discoverIssueDirs,
+  loadIssuePayload,
+  loadLibraryCatalog,
+  resolveLibraryRoot,
+} from "../server/filmPlugin";
 import { PHASES } from "../src/model/phases";
 import { ReviewStore } from "../src/model/reviewStore";
 import type { FilmProject } from "../src/model/types";
+import { parseHashRoute } from "../src/viewmodel/screeningRoomVM";
 
-describe("filmPlugin project loader", () => {
-  test("resolves project directory from either folder or project.json path", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mm-studio-"));
+describe("multi-issue film library loader", () => {
+  test("discovers independent issue folders, isolates media URLs, and blocks traversal", () => {
+    const lib = fs.mkdtempSync(path.join(os.tmpdir(), "mm-lib-"));
     try {
-      const manifest = path.join(tmp, "project.json");
-      fs.writeFileSync(manifest, JSON.stringify({ id: "demo", title: "Demo" }));
-      expect(resolveProjectDir(tmp, "/fallback")).toBe(path.resolve(tmp));
-      expect(resolveProjectDir(manifest, "/fallback")).toBe(path.resolve(tmp));
-    } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
-  });
+      const ep1 = path.join(lib, "001-alpha");
+      const ep2 = path.join(lib, "002-beta");
+      fs.mkdirSync(path.join(ep1, "assets"), { recursive: true });
+      fs.mkdirSync(path.join(ep1, "clips"), { recursive: true });
+      fs.mkdirSync(path.join(ep1, "output"), { recursive: true });
+      fs.mkdirSync(path.join(ep2, "output"), { recursive: true });
 
-  test("maps local media to /media URLs, links ref previews, and blocks path traversal", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mm-studio-media-"));
-    try {
-      fs.mkdirSync(path.join(tmp, "01_assets"), { recursive: true });
-      fs.mkdirSync(path.join(tmp, "02_clips"), { recursive: true });
-      fs.writeFileSync(path.join(tmp, "01_assets/CHAR_01.jpg"), "fake-jpg");
-      fs.writeFileSync(path.join(tmp, "02_clips/SHOT_01.mp4"), "fake-mp4");
+      fs.writeFileSync(path.join(ep1, "assets/CHAR_01.jpg"), "fake-jpg");
+      fs.writeFileSync(path.join(ep1, "clips/SHOT_01.mp4"), "fake-mp4");
+      fs.writeFileSync(path.join(ep1, "output/cover_3x4.jpg"), "fake-poster-1");
+      fs.writeFileSync(path.join(ep2, "output/cover_3x4.jpg"), "fake-poster-2");
 
-      const project = {
-        id: "test-film",
-        title: "测试片",
-        logline: "测试故事线",
-        assets: [
-          { id: "CHAR_01", role: "主角定妆", file: "01_assets/CHAR_01.jpg" },
-          { id: "ESCAPE", role: "非法越界", file: "../../etc/passwd" },
-        ],
-        shots: [
-          {
-            id: "SHOT_01",
-            scene: "开场",
-            duration: 6,
-            refs: ["CHAR_01"],
-            clip: "02_clips/SHOT_01.mp4",
-          },
-        ],
-      };
-      fs.writeFileSync(path.join(tmp, "project.json"), JSON.stringify(project));
+      fs.writeFileSync(
+        path.join(ep1, "project.json"),
+        JSON.stringify({
+          schema_version: "1.0",
+          id: "001-alpha",
+          title: "第一期样片",
+          issue: { number: "01", date: "2026-12-30", status: "dailies" },
+          logline: "测试第一期",
+          poster: "output/cover_3x4.jpg",
+          assets: [
+            { id: "CHAR_01", role: "主角", file: "assets/CHAR_01.jpg" },
+            {
+              id: "LEAK",
+              role: "跨期越界",
+              file: "../002-beta/output/cover_3x4.jpg",
+            },
+          ],
+          shots: [
+            {
+              id: "SHOT_01",
+              scene: "开场",
+              duration: 6,
+              refs: ["CHAR_01"],
+              clip: "clips/SHOT_01.mp4",
+            },
+          ],
+        }),
+      );
 
-      const payload = loadProjectPayload(tmp);
-      expect(payload.availability.script).toBe(true);
-      expect(payload.availability.lookdev).toBe(true);
-      expect(payload.availability.dailies).toBe(true);
-      expect(payload.availability.mixing).toBe(false);
+      fs.writeFileSync(
+        path.join(ep2, "project.json"),
+        JSON.stringify({
+          schema_version: "1.0",
+          id: "002-beta",
+          title: "第二期样片",
+          issue: { number: "02", date: "2026-12-31", status: "mastered" },
+          logline: "测试第二期",
+          poster: "output/cover_3x4.jpg",
+          assets: [],
+          shots: [{ id: "SHOT_01", scene: "序幕", duration: 5 }],
+        }),
+      );
 
-      const assets = payload.project.assets as Array<Record<string, unknown>>;
+      expect(resolveLibraryRoot(lib, "/fallback")).toBe(path.resolve(lib));
+      expect(discoverIssueDirs(lib).length).toBe(2);
+
+      const { catalog } = loadLibraryCatalog(lib);
+      expect(catalog.issues.length).toBe(2);
+      // Sorted newest issue first
+      expect(catalog.issues[0].id).toBe("002-beta");
+      expect(catalog.issues[1].id).toBe("001-alpha");
+      expect(catalog.issues[0].posterUrl).toMatch(
+        /^\/media\/002-beta\/output\/cover_3x4\.jpg\?v=\d+$/,
+      );
+
+      const { detail } = loadIssuePayload(ep1);
+      const assets = detail.project.assets as Array<Record<string, unknown>>;
       expect(String(assets[0].src)).toMatch(
-        /^\/media\/01_assets\/CHAR_01\.jpg\?v=\d+$/,
+        /^\/media\/001-alpha\/assets\/CHAR_01\.jpg\?v=\d+$/,
       );
       expect(assets[1].src).toBe("");
       expect(assets[1].file_exists).toBe(false);
 
-      const shots = payload.project.shots as Array<Record<string, unknown>>;
+      const shots = detail.project.shots as Array<Record<string, unknown>>;
       expect(String(shots[0].clip_src)).toMatch(
-        /^\/media\/02_clips\/SHOT_01\.mp4\?v=\d+$/,
+        /^\/media\/001-alpha\/clips\/SHOT_01\.mp4\?v=\d+$/,
       );
       const previews = shots[0].ref_previews as Array<{
         id: string;
@@ -72,12 +103,35 @@ describe("filmPlugin project loader", () => {
       expect(previews.length).toBe(1);
       expect(previews[0].id).toBe("CHAR_01");
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(lib, { recursive: true, force: true });
     }
   });
 });
 
-describe("cinema pipeline terminology & review export", () => {
+describe("routing, cinema terminology & review export", () => {
+  test("parses lobby and per-issue screening room hash routes", () => {
+    expect(parseHashRoute("")).toEqual({
+      route: "lobby",
+      issueId: null,
+      phase: "script",
+    });
+    expect(parseHashRoute("#/")).toEqual({
+      route: "lobby",
+      issueId: null,
+      phase: "script",
+    });
+    expect(parseHashRoute("#/film/001-lvyinv/dailies")).toEqual({
+      route: "film",
+      issueId: "001-lvyinv",
+      phase: "dailies",
+    });
+    expect(parseHashRoute("#/film/001-lvyinv/invalid")).toEqual({
+      route: "film",
+      issueId: "001-lvyinv",
+      phase: "script",
+    });
+  });
+
   test("uses professional film production phase terminology without game-level wording", () => {
     const labels = PHASES.map((p) => p.shortLabel);
     expect(labels).toEqual([
@@ -95,7 +149,7 @@ describe("cinema pipeline terminology & review export", () => {
 
   test("formats phase revision sheet in Markdown", () => {
     const project: FilmProject = {
-      id: "lvyinv",
+      id: "001-lvyinv",
       title: "绿衣女",
       shots: [
         { id: "SHOT_01", scene: "古寺孤灯" },

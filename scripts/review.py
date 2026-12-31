@@ -1,14 +1,13 @@
 #!/usr/bin/env python3.11
-"""Launcher and manifest validator for the Movie Maker Vite DI Screening Console.
+"""Launcher and validator for the Movie Maker Multi-Issue Vite DI Screening Studio.
 
-Replaces static per-stage HTML files with a single lightweight Vite SPA (`studio/`)
-that dynamically loads `project.json`, streams local video/audio with HTTP Range support,
-and hot-reloads whenever the manifest or media assets update on disk.
+Serves either a multi-issue film library root (containing independent `<issue>/project.json`
+folders) or a single issue folder via the lightweight Vite SPA (`studio/`).
 
 Usage:
-  python3.11 scripts/review.py /path/to/film-dir --open
-  python3.11 scripts/review.py /path/to/film-dir --phase dailies --port 5179
-  python3.11 scripts/review.py /path/to/film-dir/project.json --check
+  python3.11 scripts/review.py /path/to/films --open
+  python3.11 scripts/review.py /path/to/films/001-lvyinv --phase dailies --open
+  python3.11 scripts/review.py /path/to/films --check
 """
 
 from __future__ import annotations
@@ -25,67 +24,15 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from validate_issue import discover_issue_dirs, validate_target
+
 PHASES = ("script", "lookdev", "dailies", "mixing", "mastering")
 STUDIO_DIR = Path(__file__).resolve().parents[1] / "studio"
 
 
-def resolve_project_dir(raw_path: str | Path) -> Path:
-    path = Path(raw_path).expanduser().resolve()
-    if path.is_file():
-        return path.parent
-    return path
-
-
-def inspect_project(raw_path: str | Path) -> dict[str, Any]:
-    project_dir = resolve_project_dir(raw_path)
-    manifest = project_dir / "project.json"
-    if not manifest.is_file():
-        raise FileNotFoundError(f"project.json not found in {project_dir}")
-
-    data = json.loads(manifest.read_text(encoding="utf-8"))
-    assets = data.get("assets") or []
-    shots = data.get("shots") or []
-    cut = data.get("cut") or {}
-    delivery = data.get("delivery") or {}
-
-    def exists_rel(val: str | None) -> bool:
-        if not val:
-            return False
-        p = Path(val)
-        if not p.is_absolute():
-            p = (project_dir / p).resolve()
-        return p.is_file()
-
-    asset_files = sum(1 for a in assets if exists_rel(a.get("file")))
-    clip_files = sum(1 for s in shots if exists_rel(s.get("hd_clip") or s.get("clip")))
-    stems = cut.get("stems") or []
-    stem_files = sum(1 for st in stems if exists_rel(st.get("file")))
-    has_cut_video = exists_rel(cut.get("video"))
-    has_del_video = exists_rel(delivery.get("video") or cut.get("video"))
-
-    availability = {
-        "script": bool(shots or data.get("logline") or data.get("intent")),
-        "lookdev": bool(assets or asset_files),
-        "dailies": bool(clip_files or any(s.get("clip") or s.get("hd_clip") for s in shots)),
-        "mixing": bool(
-            has_cut_video or stem_files or exists_rel(cut.get("cover")) or exists_rel(cut.get("qa_sheet"))
-        ),
-        "mastering": bool(has_del_video or delivery.get("ledger") or has_cut_video),
-    }
-
-    return {
-        "project_dir": str(project_dir),
-        "title": data.get("title") or project_dir.name,
-        "id": data.get("id") or project_dir.name,
-        "counts": {
-            "shots": len(shots),
-            "clips_ready": clip_files,
-            "assets": len(assets),
-            "assets_ready": asset_files,
-            "stems_ready": stem_files,
-        },
-        "availability": availability,
-    }
+def inspect_target(raw_path: str | Path, skip_media: bool = False) -> dict[str, Any]:
+    target = Path(raw_path).expanduser().resolve()
+    return validate_target(target, skip_media=skip_media, probe_media=not skip_media)
 
 
 def find_free_port(preferred: int = 5179) -> int:
@@ -124,13 +71,19 @@ def open_browser(url: str, browser: str | None) -> None:
 
 
 def serve_studio(
-    project_path: str | Path,
+    target_path: str | Path,
     port: int,
-    phase: str,
+    phase: str | None,
     should_open: bool,
     browser: str | None,
 ) -> int:
-    info = inspect_project(project_path)
+    resolved = Path(target_path).expanduser().resolve()
+    if resolved.is_file() and resolved.name == "project.json":
+        resolved = resolved.parent
+    issues = discover_issue_dirs(resolved)
+    if not issues:
+        raise FileNotFoundError(f"No project.json found in {resolved} or its immediate subdirectories")
+
     if not (STUDIO_DIR / "package.json").is_file():
         raise FileNotFoundError(f"Vite studio directory not found at {STUDIO_DIR}")
     if not (STUDIO_DIR / "node_modules").is_dir():
@@ -140,11 +93,11 @@ def serve_studio(
 
     bun_bin = shutil.which("bun")
     if not bun_bin:
-        raise RuntimeError("`bun` is required to launch the Vite screening console.")
+        raise RuntimeError("`bun` is required to launch the Vite DI screening studio.")
 
     chosen_port = find_free_port(port)
     env = os.environ.copy()
-    env["MOVIE_PROJECT"] = info["project_dir"]
+    env["MOVIE_LIBRARY"] = str(resolved)
 
     cmd = [
         bun_bin,
@@ -158,14 +111,21 @@ def serve_studio(
         "--strictPort",
     ]
     proc = subprocess.Popen(cmd, cwd=str(STUDIO_DIR), env=env)
-    url = f"http://127.0.0.1:{chosen_port}/#{phase}"
-    health_url = f"http://127.0.0.1:{chosen_port}/api/health"
 
+    # Always land on the Cinema Lobby unless user explicitly passed --phase for a single issue
+    if phase and len(issues) == 1:
+        issue_data = json.loads((issues[0] / "project.json").read_text(encoding="utf-8"))
+        issue_id = issue_data.get("id") or issues[0].name
+        url = f"http://127.0.0.1:{chosen_port}/#/film/{issue_id}/{phase}"
+    else:
+        url = f"http://127.0.0.1:{chosen_port}/#/"
+
+    health_url = f"http://127.0.0.1:{chosen_port}/api/health"
     if not wait_for_health(health_url):
         proc.terminate()
-        raise RuntimeError("Timed out waiting for Vite DI screening console to start.")
+        raise RuntimeError("Timed out waiting for Vite DI screening studio to start.")
 
-    print(f"DI Screening Console live: {url}", flush=True)
+    print(f"DI Screening Studio live ({len(issues)} issue(s)): {url}", flush=True)
     if should_open:
         open_browser(url, browser)
 
@@ -177,21 +137,22 @@ def serve_studio(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Launch or validate the Movie Maker Vite DI Screening Console")
-    parser.add_argument("project", help="Path to film project directory or project.json")
-    parser.add_argument("--phase", choices=PHASES, default="script", help="Initial cinema production phase")
+    parser = argparse.ArgumentParser(description="Launch or validate the Movie Maker Multi-Issue Vite DI Studio")
+    parser.add_argument("target", help="Film library root directory, single issue directory, or project.json")
+    parser.add_argument("--phase", choices=PHASES, default=None, help="Jump directly to a phase (single issue only)")
     parser.add_argument("--port", type=int, default=5179, help="Preferred local port (default: 5179)")
-    parser.add_argument("--open", action="store_true", help="Open the live screening console in the browser")
+    parser.add_argument("--open", action="store_true", help="Open the live screening studio in the browser")
     parser.add_argument("--browser", default="Google Chrome", help="Browser app name on macOS (default: Google Chrome)")
-    parser.add_argument("--check", action="store_true", help="Validate project.json offline and print readiness JSON")
+    parser.add_argument("--check", action="store_true", help="Validate JSON schema, isolation, and media offline")
+    parser.add_argument("--skip-media", action="store_true", help="With --check, validate schema only without media files")
     args = parser.parse_args()
 
     if args.check:
-        report = inspect_project(args.project)
+        report = inspect_target(args.target, skip_media=args.skip_media)
         print(json.dumps(report, ensure_ascii=False, indent=2))
-        return
+        raise SystemExit(0 if report["ok"] else 1)
 
-    code = serve_studio(args.project, args.port, args.phase, args.open, args.browser)
+    code = serve_studio(args.target, args.port, args.phase, args.open, args.browser)
     raise SystemExit(code)
 
 

@@ -2,7 +2,7 @@ import path from "node:path";
 import { defineConfig } from "vite";
 import { filmProjectPlugin } from "./server/filmPlugin";
 
-const fallbackExampleDir = path.resolve(__dirname, "../examples/lvyinv-90s");
+const fallbackExampleDir = path.resolve(__dirname, "../examples");
 
 export default defineConfig({
   plugins: [filmProjectPlugin(fallbackExampleDir)],

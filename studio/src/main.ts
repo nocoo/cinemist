@@ -1,6 +1,7 @@
 import "./styles/tokens.css";
 import "./styles/layout.css";
 import "./styles/components.css";
+import "./styles/lobby.css";
 
 import {
   getDecisionOption,
@@ -10,6 +11,7 @@ import {
 } from "./model/phases";
 import { renderDailiesSlateInner } from "./view/dailiesView";
 import { fmtTimecode, ICONS } from "./view/html";
+import { renderLobbyContent } from "./view/lobbyView";
 import { renderLookdevInspectorInner } from "./view/lookdevView";
 import {
   renderActiveStage,
@@ -27,6 +29,8 @@ const vm = new ScreeningRoomViewModel();
 const root = document.getElementById("app")!;
 
 function bindStageMediaEvents(): void {
+  if (vm.route !== "film") return;
+
   if (vm.activePhase === "dailies" && vm.dailiesLayout === "console") {
     const player = document.getElementById(
       "dailiesPlayer",
@@ -151,8 +155,7 @@ function patchReviewStates(): void {
 
   for (const card of document.querySelectorAll<HTMLElement>("[data-card]")) {
     const id = card.dataset.card ?? "";
-    const dec = vm.getDecision(id, phase);
-    card.dataset.decision = dec;
+    card.dataset.decision = vm.getDecision(id, phase);
   }
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>(
@@ -164,24 +167,21 @@ function patchReviewStates(): void {
         ? btn.dataset.phase
         : phase
     ) as PhaseKey;
-    const dec = vm.getDecision(id, p);
-    btn.classList.toggle("active", dec === btn.dataset.val);
+    btn.classList.toggle("active", vm.getDecision(id, p) === btn.dataset.val);
   }
 
   for (const badge of document.querySelectorAll<HTMLElement>(
     "[data-rail-st]",
   )) {
     const id = badge.dataset.railSt ?? "";
-    const dec = vm.getDecision(id, phase);
-    const opt = getDecisionOption(phase, dec);
+    const opt = getDecisionOption(phase, vm.getDecision(id, phase));
     badge.className = `rail-badge mono${opt ? ` tone-${opt.tone}` : ""}`;
     badge.textContent = opt ? opt.code : "待审";
   }
 
   for (const cell of document.querySelectorAll<HTMLElement>("[data-fs-id]")) {
     const id = cell.dataset.fsId ?? "";
-    const dec = vm.getDecision(id, "dailies");
-    const opt = getDecisionOption("dailies", dec);
+    const opt = getDecisionOption("dailies", vm.getDecision(id, "dailies"));
     cell.dataset.tone = opt?.tone ?? "";
   }
 
@@ -357,7 +357,30 @@ function render(reason: ChangeReason): void {
     patchSyncAndToast();
     return;
   }
-  if (reason === "phase" || reason === "layout") {
+
+  if (reason === "layout" && vm.route === "lobby") {
+    const stageRoot = document.getElementById("stageRoot");
+    if (stageRoot) {
+      const searchFocused = document.activeElement?.id === "lobbySearchInput";
+      const selStart =
+        (document.activeElement as HTMLInputElement | null)?.selectionStart ??
+        null;
+      stageRoot.innerHTML = renderLobbyContent(vm);
+      if (searchFocused) {
+        const nextSearch = document.getElementById(
+          "lobbySearchInput",
+        ) as HTMLInputElement | null;
+        if (nextSearch) {
+          nextSearch.focus();
+          if (selStart !== null)
+            nextSearch.setSelectionRange(selStart, selStart);
+        }
+      }
+      return;
+    }
+  }
+
+  if ((reason === "phase" || reason === "layout") && vm.route === "film") {
     const stageRoot = document.getElementById("stageRoot");
     if (stageRoot && vm.envelope) {
       patchChrome();
@@ -370,9 +393,12 @@ function render(reason: ChangeReason): void {
 
   root.innerHTML = renderAppShell(vm);
   bindStageMediaEvents();
+  if (reason === "route") {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }
 }
 
-// Delegated click interactions
+// Delegated clicks
 root.addEventListener("click", (ev) => {
   const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(
     "[data-action]",
@@ -386,6 +412,26 @@ root.addEventListener("click", (ev) => {
 
   const action = target.dataset.action;
   switch (action) {
+    case "open-issue": {
+      const issue = target.dataset.issue ?? "";
+      const rawPhase = target.dataset.phase ?? "script";
+      const phase: PhaseKey = isPhaseKey(rawPhase) ? rawPhase : "script";
+      if (issue) void vm.openIssue(issue, phase);
+      break;
+    }
+    case "go-lobby":
+      vm.goLobby();
+      break;
+    case "lobby-layout":
+      vm.setLobbyLayout(target.dataset.val === "wall" ? "wall" : "showcase");
+      break;
+    case "lobby-filter": {
+      const val = target.dataset.val;
+      if (val === "all" || val === "mastered" || val === "in_progress") {
+        vm.setLobbyFilter(val);
+      }
+      break;
+    }
     case "set-phase": {
       const p = target.dataset.phase ?? "";
       if (isPhaseKey(p)) vm.setPhase(p);
@@ -400,7 +446,7 @@ root.addEventListener("click", (ev) => {
       vm.toggleTheme();
       break;
     case "refresh":
-      void vm.fetchProject(true);
+      void vm.refreshAll(true);
       break;
     case "toggle-guide":
       vm.toggleOpticalGuide();
@@ -408,11 +454,9 @@ root.addEventListener("click", (ev) => {
     case "toggle-director-note":
       vm.toggleDirectorNoteDrawer();
       break;
-    case "script-layout": {
-      const val = target.dataset.val === "sheet" ? "sheet" : "grid";
-      vm.setScriptLayout(val);
+    case "script-layout":
+      vm.setScriptLayout(target.dataset.val === "sheet" ? "sheet" : "grid");
       break;
-    }
     case "script-filter": {
       const val = target.dataset.val;
       if (
@@ -487,10 +531,14 @@ root.addEventListener("click", (ev) => {
   }
 });
 
-// Delegated text input editing (zero DOM rebuild, preserves focus)
+// Delegated inputs
 root.addEventListener("input", (ev) => {
   const el = ev.target as HTMLInputElement | HTMLTextAreaElement | null;
   if (!el) return;
+  if (el.id === "lobbySearchInput") {
+    vm.setLobbyQuery(el.value);
+    return;
+  }
   if (el.id === "directorNoteInput") {
     vm.setDirectorNote(el.value);
     return;
@@ -504,12 +552,13 @@ root.addEventListener("input", (ev) => {
   }
 });
 
-// Cinema console keyboard shortcuts
+// Keyboard shortcuts
 window.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape" && vm.lightbox) {
     vm.closeLightbox();
     return;
   }
+  if (vm.route !== "film") return;
   const active = document.activeElement;
   if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA"))
     return;

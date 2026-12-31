@@ -5,6 +5,13 @@ export interface PaletteSwatch {
   hex: string;
 }
 
+export interface IssueMeta {
+  number?: string;
+  date?: string;
+  status?: string;
+  tags?: string[];
+}
+
 export interface LookdevAsset {
   id: string;
   role?: string;
@@ -76,16 +83,22 @@ export interface DeliveryBundle {
 }
 
 export interface FilmProject {
+  schema_version?: string;
   id?: string;
   title?: string;
+  english_title?: string;
+  issue?: IssueMeta;
   mode?: string;
   logline?: string;
   intent?: string;
   duration_target?: string;
   aspect?: string;
+  fps?: number;
   dialogue_mode?: string;
   continuity?: string;
   sound_design?: string;
+  poster?: string;
+  poster_src?: string;
   models?: Record<string, string>;
   palette?: PaletteSwatch[];
   assets?: LookdevAsset[];
@@ -94,7 +107,44 @@ export interface FilmProject {
   delivery?: DeliveryBundle;
 }
 
+export interface CatalogIssueSummary {
+  id: string;
+  dirName: string;
+  issueNumber: string;
+  date: string;
+  status: string;
+  tags: string[];
+  title: string;
+  englishTitle: string;
+  logline: string;
+  durationTarget: string;
+  aspect: string;
+  fps: number;
+  dialogueMode: string;
+  posterUrl: string;
+  models: Record<string, string>;
+  palette: PaletteSwatch[];
+  specs: Record<string, string>;
+  ledger: Record<string, string>;
+  counts: {
+    shots: number;
+    clipsReady: number;
+    assets: number;
+    assetsReady: number;
+    stemsReady: number;
+  };
+  availability: Record<PhaseKey, boolean>;
+  updatedAt: number;
+}
+
+export interface CatalogEnvelope {
+  libraryName: string;
+  updatedAt: number;
+  issues: CatalogIssueSummary[];
+}
+
 export interface ProjectEnvelope {
+  issueId: string;
   projectDirName: string;
   updatedAt: number;
   availability: Record<PhaseKey, boolean>;
@@ -112,6 +162,9 @@ export interface PhaseReviewState {
   directorNote: string;
 }
 
+export type AppRoute = "lobby" | "film";
+export type LobbyLayoutMode = "showcase" | "wall";
+export type LobbyFilterMode = "all" | "mastered" | "in_progress";
 export type ThemeMode = "dark" | "light";
 export type ScriptLayoutMode = "grid" | "sheet";
 export type ScriptFilterMode = "all" | "pending" | "approved" | "flagged";

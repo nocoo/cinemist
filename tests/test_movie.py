@@ -17,6 +17,7 @@ import extract_last_frame
 import movie
 import package
 import review
+import validate_issue
 
 
 def brief():
@@ -336,23 +337,50 @@ class MovieTest(unittest.TestCase):
             self.assertEqual(result["this_run"]["actual_total"], 6)
             self.assertTrue(all(j["action"] == "reuse" for j in self.invoke()["jobs"]))
 
-    def test_review_studio_manifest_check(self):
-        example_proj = REPO / "examples/lvyinv-90s/project.json"
-        report = review.inspect_project(example_proj)
-        self.assertEqual(report["title"], "绿衣女")
-        self.assertEqual(report["counts"]["shots"], 14)
-        self.assertEqual(report["counts"]["assets"], 10)
-        self.assertTrue(report["availability"]["script"])
-        self.assertTrue(report["availability"]["lookdev"])
-        self.assertTrue((REPO / "studio/vite.config.ts").is_file())
-        self.assertTrue((REPO / "studio/server/filmPlugin.ts").is_file())
+    def test_review_studio_and_issue_validator(self):
+        example_proj = REPO / "examples/lvyinv-90s"
+        report = review.inspect_target(example_proj, skip_media=True)
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["issue_count"], 1)
+        item = report["issues"][0]
+        self.assertEqual(item["title"], "绿衣女")
+        self.assertEqual(item["issue_number"], "01")
+        self.assertEqual(item["media"]["assets_total"], 10)
+        self.assertEqual(item["media"]["clips_total"], 14)
+
+        # Verify validator rejects cross-issue traversal, broken refs, duplicate IDs, and email leaks
+        lib = self.root / "films_lib"
+        ep1 = lib / "001-bad"
+        ep2 = lib / "002-dup"
+        ep1.mkdir(parents=True)
+        ep2.mkdir(parents=True)
+        bad_payload = {
+            "schema_version": "1.0",
+            "id": "same-id",
+            "title": "Bad Issue",
+            "issue": {"number": "01", "date": "2026-12-31", "status": "lookdev"},
+            "logline": "Contact test@example.com",
+            "aspect": "16:9",
+            "palette": [{"name": "Night", "hex": "#1A2634"}],
+            "assets": [{"id": "A1", "role": "Hero", "file": "../002-dup/secret.jpg"}],
+            "shots": [{"id": "S1", "scene": "Open", "duration": 5, "action": "Walk", "refs": ["MISSING_REF"]}],
+        }
+        (ep1 / "project.json").write_text(json.dumps(bad_payload), encoding="utf-8")
+        (ep2 / "project.json").write_text(json.dumps({**bad_payload, "logline": "Second"}), encoding="utf-8")
+        bad_report = validate_issue.validate_target(lib, skip_media=True)
+        self.assertFalse(bad_report["ok"])
+        joined = json.dumps(bad_report, ensure_ascii=False)
+        self.assertIn("path traversal", joined)
+        self.assertIn("unknown asset reference", joined)
+        self.assertIn("email address", joined)
+        self.assertIn("Duplicate issue id", joined)
+
+        self.assertTrue((REPO / "studio/src/view/lobbyView.ts").is_file())
         phases_text = (REPO / "studio/src/model/phases.ts").read_text(encoding="utf-8")
         for label in ("剧作分镜", "视觉定调", "每日样片", "精剪混录", "母版交付"):
             self.assertIn(label, phases_text)
         self.assertNotIn("第一关", phases_text)
         self.assertNotIn("关卡", phases_text)
-        serialized = json.dumps(report, ensure_ascii=False)
-        self.assertNotRegex(serialized, r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 
 if __name__ == "__main__":

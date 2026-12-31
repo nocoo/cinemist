@@ -24,17 +24,29 @@ const MIME_TYPES: Record<string, string> = {
 export type PhaseKey =
   "script" | "lookdev" | "dailies" | "mixing" | "mastering";
 
+export interface IssueMetaRaw {
+  number?: string;
+  date?: string;
+  status?: string;
+  tags?: string[];
+}
+
 export interface RawProject {
+  schema_version?: string;
   id?: string;
   title?: string;
+  english_title?: string;
+  issue?: IssueMetaRaw;
   mode?: string;
   logline?: string;
   intent?: string;
   duration_target?: string;
   aspect?: string;
+  fps?: number;
   dialogue_mode?: string;
   continuity?: string;
   sound_design?: string;
+  poster?: string;
   models?: Record<string, string>;
   palette?: Array<{ name: string; hex: string }>;
   assets?: Array<Record<string, unknown>>;
@@ -43,14 +55,51 @@ export interface RawProject {
   delivery?: Record<string, unknown>;
 }
 
-export interface ProjectApiResponse {
+export interface CatalogIssueSummary {
+  id: string;
+  dirName: string;
+  issueNumber: string;
+  date: string;
+  status: string;
+  tags: string[];
+  title: string;
+  englishTitle: string;
+  logline: string;
+  durationTarget: string;
+  aspect: string;
+  fps: number;
+  dialogueMode: string;
+  posterUrl: string;
+  models: Record<string, string>;
+  palette: Array<{ name: string; hex: string }>;
+  specs: Record<string, string>;
+  ledger: Record<string, string>;
+  counts: {
+    shots: number;
+    clipsReady: number;
+    assets: number;
+    assetsReady: number;
+    stemsReady: number;
+  };
+  availability: Record<PhaseKey, boolean>;
+  updatedAt: number;
+}
+
+export interface CatalogApiResponse {
+  libraryName: string;
+  updatedAt: number;
+  issues: CatalogIssueSummary[];
+}
+
+export interface IssueApiResponse {
+  issueId: string;
   projectDirName: string;
   updatedAt: number;
   availability: Record<PhaseKey, boolean>;
   project: Record<string, unknown>;
 }
 
-export function resolveProjectDir(
+export function resolveLibraryRoot(
   rawInput: string | undefined,
   fallbackDir: string,
 ): string {
@@ -64,18 +113,41 @@ export function resolveProjectDir(
   return abs;
 }
 
-function toMediaUrl(
+export function discoverIssueDirs(rootDir: string): string[] {
+  const abs = path.resolve(rootDir);
+  if (!fs.existsSync(abs) || !fs.statSync(abs).isDirectory()) {
+    return [];
+  }
+  if (fs.existsSync(path.join(abs, "project.json"))) {
+    return [abs];
+  }
+  const entries = fs.readdirSync(abs, { withFileTypes: true });
+  return entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map((entry) => path.join(abs, entry.name))
+    .filter((dir) => fs.existsSync(path.join(dir, "project.json")))
+    .sort();
+}
+
+function toIsolatedMediaUrl(
+  issueId: string,
   rawPath: unknown,
-  projectDir: string,
+  issueDir: string,
 ): { url: string; exists: boolean } {
   if (typeof rawPath !== "string" || !rawPath.trim()) {
     return { url: "", exists: false };
   }
-  const realRoot = fs.realpathSync(projectDir);
-  const candidate = path.isAbsolute(rawPath)
-    ? rawPath
-    : path.resolve(projectDir, rawPath);
-  if (!fs.existsSync(candidate)) {
+  const trimmed = rawPath.trim();
+  if (
+    path.isAbsolute(trimmed) ||
+    trimmed.startsWith("~") ||
+    trimmed.includes("\\")
+  ) {
+    return { url: "", exists: false };
+  }
+  const realRoot = fs.realpathSync(issueDir);
+  const candidate = path.resolve(realRoot, trimmed);
+  if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
     return { url: "", exists: false };
   }
   const realTarget = fs.realpathSync(candidate);
@@ -88,29 +160,40 @@ function toMediaUrl(
     .map(encodeURIComponent)
     .join("/");
   const stat = fs.statSync(realTarget);
-  return { url: `/media/${rel}?v=${Math.trunc(stat.mtimeMs)}`, exists: true };
+  return {
+    url: `/media/${encodeURIComponent(issueId)}/${rel}?v=${Math.trunc(stat.mtimeMs)}`,
+    exists: true,
+  };
 }
 
-export function loadProjectPayload(projectDir: string): ProjectApiResponse {
-  const manifestPath = path.join(projectDir, "project.json");
-  if (!fs.existsSync(manifestPath)) {
-    throw new Error(`project.json not found in ${projectDir}`);
-  }
+function readRawProject(issueDir: string): { raw: RawProject; mtime: number } {
+  const manifestPath = path.join(issueDir, "project.json");
   const stat = fs.statSync(manifestPath);
   const raw = JSON.parse(fs.readFileSync(manifestPath, "utf-8")) as RawProject;
+  return { raw, mtime: Math.trunc(stat.mtimeMs) };
+}
+
+export function loadIssuePayload(issueDir: string): {
+  summary: CatalogIssueSummary;
+  detail: IssueApiResponse;
+} {
+  const { raw, mtime } = readRawProject(issueDir);
+  const dirName = path.basename(issueDir);
+  const issueId = (typeof raw.id === "string" && raw.id.trim()) || dirName;
   const data = structuredClone(raw) as Record<string, unknown>;
+  data.id = issueId;
 
   const assets = Array.isArray(data.assets)
     ? (data.assets as Array<Record<string, unknown>>)
     : [];
   const assetUrlMap = new Map<string, string>();
-  let existingAssets = 0;
+  let assetsReady = 0;
 
   for (const asset of assets) {
-    const resolved = toMediaUrl(asset.file, projectDir);
+    const resolved = toIsolatedMediaUrl(issueId, asset.file, issueDir);
     asset.src = resolved.url;
     asset.file_exists = resolved.exists;
-    if (resolved.exists) existingAssets += 1;
+    if (resolved.exists) assetsReady += 1;
     if (typeof asset.id === "string" && resolved.url) {
       assetUrlMap.set(asset.id, resolved.url);
     }
@@ -119,16 +202,16 @@ export function loadProjectPayload(projectDir: string): ProjectApiResponse {
   const shots = Array.isArray(data.shots)
     ? (data.shots as Array<Record<string, unknown>>)
     : [];
-  let existingClips = 0;
+  let clipsReady = 0;
 
   for (const shot of shots) {
-    const clipRes = toMediaUrl(shot.clip, projectDir);
-    const hdRes = toMediaUrl(shot.hd_clip, projectDir);
-    const kfRes = toMediaUrl(shot.keyframe, projectDir);
+    const clipRes = toIsolatedMediaUrl(issueId, shot.clip, issueDir);
+    const hdRes = toIsolatedMediaUrl(issueId, shot.hd_clip, issueDir);
+    const kfRes = toIsolatedMediaUrl(issueId, shot.keyframe, issueDir);
     shot.clip_src = clipRes.url;
     shot.hd_src = hdRes.url;
     shot.keyframe_src = kfRes.url;
-    if (clipRes.exists || hdRes.exists) existingClips += 1;
+    if (clipRes.exists || hdRes.exists) clipsReady += 1;
 
     const refs = Array.isArray(shot.refs) ? (shot.refs as string[]) : [];
     shot.ref_previews = refs
@@ -139,55 +222,158 @@ export function loadProjectPayload(projectDir: string): ProjectApiResponse {
   const cut = (
     data.cut && typeof data.cut === "object" ? data.cut : {}
   ) as Record<string, unknown>;
-  const cutVideo = toMediaUrl(cut.video, projectDir);
-  const cutCover = toMediaUrl(cut.cover, projectDir);
-  const cutQa = toMediaUrl(cut.qa_sheet, projectDir);
+  const cutVideo = toIsolatedMediaUrl(issueId, cut.video, issueDir);
+  const cutCover = toIsolatedMediaUrl(
+    issueId,
+    cut.cover ?? raw.poster,
+    issueDir,
+  );
+  const cutQa = toIsolatedMediaUrl(issueId, cut.qa_sheet, issueDir);
   cut.video_src = cutVideo.url;
   cut.cover_src = cutCover.url;
   cut.qa_sheet_src = cutQa.url;
+
   const stems = Array.isArray(cut.stems)
     ? (cut.stems as Array<Record<string, unknown>>)
     : [];
-  let existingStems = 0;
+  let stemsReady = 0;
   for (const stem of stems) {
-    const res = toMediaUrl(stem.file, projectDir);
+    const res = toIsolatedMediaUrl(issueId, stem.file, issueDir);
     stem.src = res.url;
     stem.file_exists = res.exists;
-    if (res.exists) existingStems += 1;
+    if (res.exists) stemsReady += 1;
   }
   data.cut = cut;
 
   const delivery = (
     data.delivery && typeof data.delivery === "object" ? data.delivery : {}
   ) as Record<string, unknown>;
-  const delVideo = toMediaUrl(delivery.video ?? cut.video, projectDir);
-  const delCover = toMediaUrl(delivery.cover ?? cut.cover, projectDir);
-  const delQa = toMediaUrl(delivery.qa_sheet ?? cut.qa_sheet, projectDir);
+  const delVideo = toIsolatedMediaUrl(
+    issueId,
+    delivery.video ?? cut.video,
+    issueDir,
+  );
+  const delCover = toIsolatedMediaUrl(
+    issueId,
+    delivery.cover ?? raw.poster ?? cut.cover,
+    issueDir,
+  );
+  const delQa = toIsolatedMediaUrl(
+    issueId,
+    delivery.qa_sheet ?? cut.qa_sheet,
+    issueDir,
+  );
   delivery.video_src = delVideo.url;
   delivery.cover_src = delCover.url;
   delivery.qa_sheet_src = delQa.url;
   data.delivery = delivery;
 
+  const posterRes = toIsolatedMediaUrl(
+    issueId,
+    raw.poster ?? delivery.cover ?? cut.cover,
+    issueDir,
+  );
+  data.poster_src = posterRes.url;
+
   const availability: Record<PhaseKey, boolean> = {
     script: shots.length > 0 || Boolean(data.logline || data.intent),
-    lookdev: assets.length > 0 || existingAssets > 0,
-    dailies:
-      existingClips > 0 || shots.some((s) => Boolean(s.clip || s.hd_clip)),
+    lookdev: assets.length > 0 || assetsReady > 0,
+    dailies: clipsReady > 0 || shots.some((s) => Boolean(s.clip || s.hd_clip)),
     mixing:
-      cutVideo.exists || existingStems > 0 || cutCover.exists || cutQa.exists,
+      cutVideo.exists || stemsReady > 0 || cutCover.exists || cutQa.exists,
     mastering: delVideo.exists || Boolean(delivery.ledger) || cutVideo.exists,
   };
 
-  return {
-    projectDirName: path.basename(projectDir),
-    updatedAt: Math.trunc(stat.mtimeMs),
+  const issueMeta = raw.issue ?? {};
+  const specs = ((delivery.specs && typeof delivery.specs === "object"
+    ? delivery.specs
+    : cut.specs) ?? {}) as Record<string, string>;
+  const ledger = (
+    delivery.ledger && typeof delivery.ledger === "object"
+      ? delivery.ledger
+      : {}
+  ) as Record<string, string>;
+
+  const summary: CatalogIssueSummary = {
+    id: issueId,
+    dirName,
+    issueNumber: issueMeta.number ?? "01",
+    date: issueMeta.date ?? "",
+    status: issueMeta.status ?? (delVideo.exists ? "mastered" : "preprod"),
+    tags: Array.isArray(issueMeta.tags) ? issueMeta.tags : [],
+    title: raw.title ?? dirName,
+    englishTitle: raw.english_title ?? "",
+    logline: raw.logline ?? raw.intent ?? "",
+    durationTarget: raw.duration_target ?? "—",
+    aspect: raw.aspect ?? "16:9",
+    fps: typeof raw.fps === "number" ? raw.fps : 24,
+    dialogueMode: raw.dialogue_mode ?? "",
+    posterUrl: posterRes.url,
+    models: raw.models ?? {},
+    palette: Array.isArray(raw.palette) ? raw.palette : [],
+    specs,
+    ledger,
+    counts: {
+      shots: shots.length,
+      clipsReady,
+      assets: assets.length,
+      assetsReady,
+      stemsReady,
+    },
+    availability,
+    updatedAt: mtime,
+  };
+
+  const detail: IssueApiResponse = {
+    issueId,
+    projectDirName: dirName,
+    updatedAt: mtime,
     availability,
     project: data,
+  };
+
+  return { summary, detail };
+}
+
+export function loadLibraryCatalog(libraryRoot: string): {
+  catalog: CatalogApiResponse;
+  issueDirs: Map<string, string>;
+} {
+  const dirs = discoverIssueDirs(libraryRoot);
+  const issues: CatalogIssueSummary[] = [];
+  const issueDirs = new Map<string, string>();
+  let latestMtime = 0;
+
+  for (const dir of dirs) {
+    try {
+      const { summary } = loadIssuePayload(dir);
+      issues.push(summary);
+      issueDirs.set(summary.id, dir);
+      if (summary.updatedAt > latestMtime) latestMtime = summary.updatedAt;
+    } catch {
+      // Skip malformed issue folder rather than taking down the entire lobby.
+    }
+  }
+
+  issues.sort((a, b) => {
+    const na = Number.parseInt(a.issueNumber, 10);
+    const nb = Number.parseInt(b.issueNumber, 10);
+    if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return nb - na;
+    return b.date.localeCompare(a.date) || a.id.localeCompare(b.id);
+  });
+
+  return {
+    catalog: {
+      libraryName: path.basename(path.resolve(libraryRoot)),
+      updatedAt: latestMtime,
+      issues,
+    },
+    issueDirs,
   };
 }
 
 function serveMediaRequest(
-  projectDir: string,
+  libraryRoot: string,
   req: IncomingMessage,
   res: ServerResponse,
   next: Connect.NextFunction,
@@ -198,16 +384,34 @@ function serveMediaRequest(
     return;
   }
 
+  const rest = urlObj.pathname.slice("/media/".length);
+  const slashIdx = rest.indexOf("/");
+  if (slashIdx <= 0) {
+    res.statusCode = 400;
+    res.end("Missing issue scope in media path");
+    return;
+  }
+
+  let issueId: string;
   let decodedRel: string;
   try {
-    decodedRel = decodeURIComponent(urlObj.pathname.slice("/media/".length));
+    issueId = decodeURIComponent(rest.slice(0, slashIdx));
+    decodedRel = decodeURIComponent(rest.slice(slashIdx + 1));
   } catch {
     res.statusCode = 400;
     res.end("Invalid media path");
     return;
   }
 
-  const realRoot = fs.realpathSync(projectDir);
+  const { issueDirs } = loadLibraryCatalog(libraryRoot);
+  const issueDir = issueDirs.get(issueId);
+  if (!issueDir) {
+    res.statusCode = 404;
+    res.end("Unknown issue");
+    return;
+  }
+
+  const realRoot = fs.realpathSync(issueDir);
   const candidate = path.resolve(realRoot, decodedRel);
   if (!fs.existsSync(candidate) || !fs.statSync(candidate).isFile()) {
     res.statusCode = 404;
@@ -265,22 +469,24 @@ function serveMediaRequest(
   fs.createReadStream(realTarget).pipe(res);
 }
 
-function attachProjectMiddleware(
+function attachLibraryMiddleware(
   middlewares: Connect.Server,
-  projectDir: string,
+  libraryRoot: string,
 ): void {
   middlewares.use((req, res, next) => {
     const urlObj = new URL(req.url ?? "/", "http://127.0.0.1");
+
     if (urlObj.pathname === "/api/health") {
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
       try {
-        const payload = loadProjectPayload(projectDir);
+        const { catalog } = loadLibraryCatalog(libraryRoot);
         res.end(
           JSON.stringify({
             ok: true,
-            title: payload.project.title ?? payload.projectDirName,
-            updatedAt: payload.updatedAt,
+            libraryName: catalog.libraryName,
+            issueCount: catalog.issues.length,
+            updatedAt: catalog.updatedAt,
           }),
         );
       } catch (err) {
@@ -290,12 +496,12 @@ function attachProjectMiddleware(
       return;
     }
 
-    if (urlObj.pathname === "/api/project") {
+    if (urlObj.pathname === "/api/catalog") {
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
       try {
-        const payload = loadProjectPayload(projectDir);
-        res.end(JSON.stringify(payload));
+        const { catalog } = loadLibraryCatalog(libraryRoot);
+        res.end(JSON.stringify(catalog));
       } catch (err) {
         res.statusCode = 500;
         res.end(JSON.stringify({ error: String(err) }));
@@ -303,17 +509,49 @@ function attachProjectMiddleware(
       return;
     }
 
-    serveMediaRequest(projectDir, req, res, next);
+    if (urlObj.pathname.startsWith("/api/issues/")) {
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      const rawId = urlObj.pathname.slice("/api/issues/".length);
+      let issueId: string;
+      try {
+        issueId = decodeURIComponent(rawId);
+      } catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: "Invalid issue id" }));
+        return;
+      }
+      try {
+        const { issueDirs } = loadLibraryCatalog(libraryRoot);
+        const dir = issueDirs.get(issueId);
+        if (!dir) {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ error: `Issue not found: ${issueId}` }));
+          return;
+        }
+        const { detail } = loadIssuePayload(dir);
+        res.end(JSON.stringify(detail));
+      } catch (err) {
+        res.statusCode = 500;
+        res.end(JSON.stringify({ error: String(err) }));
+      }
+      return;
+    }
+
+    serveMediaRequest(libraryRoot, req, res, next);
   });
 }
 
 export function filmProjectPlugin(fallbackDir: string): Plugin {
-  const projectDir = resolveProjectDir(process.env.MOVIE_PROJECT, fallbackDir);
+  const libraryRoot = resolveLibraryRoot(
+    process.env.MOVIE_LIBRARY ?? process.env.MOVIE_PROJECT,
+    fallbackDir,
+  );
 
   return {
-    name: "movie-maker-film-project",
+    name: "movie-maker-film-library",
     configureServer(server: ViteDevServer) {
-      attachProjectMiddleware(server.middlewares, projectDir);
+      attachLibraryMiddleware(server.middlewares, libraryRoot);
 
       let timer: ReturnType<typeof setTimeout> | null = null;
       const notify = () => {
@@ -321,10 +559,10 @@ export function filmProjectPlugin(fallbackDir: string): Plugin {
         timer = setTimeout(() => {
           server.ws.send({
             type: "custom",
-            event: "movie:project-updated",
+            event: "movie:library-updated",
             data: { ts: Date.now() },
           });
-        }, 180);
+        }, 200);
       };
 
       const watchers: fs.FSWatcher[] = [];
@@ -337,15 +575,18 @@ export function filmProjectPlugin(fallbackDir: string): Plugin {
         }
       };
 
-      watchTarget(projectDir);
-      for (const sub of [
-        "01_assets",
-        "02_clips",
-        "04_audio",
-        "05_output",
-        "05_output/stems",
-      ]) {
-        watchTarget(path.join(projectDir, sub));
+      watchTarget(libraryRoot);
+      for (const issueDir of discoverIssueDirs(libraryRoot)) {
+        watchTarget(issueDir);
+        for (const sub of [
+          "assets",
+          "clips",
+          "audio",
+          "output",
+          "output/stems",
+        ]) {
+          watchTarget(path.join(issueDir, sub));
+        }
       }
 
       server.httpServer?.once("close", () => {
@@ -354,7 +595,7 @@ export function filmProjectPlugin(fallbackDir: string): Plugin {
       });
     },
     configurePreviewServer(server) {
-      attachProjectMiddleware(server.middlewares, projectDir);
+      attachLibraryMiddleware(server.middlewares, libraryRoot);
     },
   };
 }

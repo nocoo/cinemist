@@ -1,0 +1,502 @@
+/* Multi-Issue Cinema Repertoire Hall (Lobby) */
+
+.lobby-root {
+  width: 100%;
+  min-height: calc(100vh - var(--header-h));
+  padding-bottom: 42px;
+}
+
+.lobby-mark {
+  background: var(--cyan-soft);
+  border-color: var(--cyan);
+}
+.lobby-mark::before,
+.lobby-mark::after {
+  border-color: var(--cyan);
+}
+.lobby-mark span {
+  color: var(--cyan);
+  font-size: 19px;
+}
+
+.lobby-back-btn {
+  border-color: color-mix(in srgb, var(--cyan) 55%, var(--line-strong));
+  color: var(--cyan);
+}
+.lobby-back-btn:hover {
+  border-color: var(--signal);
+  color: var(--text);
+}
+
+.lobby-search {
+  width: 240px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  padding: 6px 10px;
+  font: 12px/1.2 var(--font-sans);
+  transition:
+    border-color 0.16s var(--ease),
+    width 0.2s var(--ease);
+}
+.lobby-search:focus {
+  outline: none;
+  border-color: var(--signal);
+  width: 300px;
+}
+
+/* Showcase Mode: Edge-to-Edge Theatrical Feature Dossiers */
+.showcase-stack {
+  width: 100%;
+  display: grid;
+  gap: 20px;
+  padding: 20px 18px 24px;
+}
+
+.issue-showcase {
+  width: 100%;
+  display: grid;
+  grid-template-columns: clamp(300px, 26vw, 440px) minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  transition: border-color 0.22s var(--ease);
+}
+.issue-showcase:hover {
+  border-color: var(--line-strong);
+}
+
+.poster-stage {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: none;
+  border-right: 1px solid var(--line);
+  background: #040507;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.poster-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition:
+    transform 0.55s var(--ease),
+    filter 0.35s var(--ease);
+}
+
+.poster-stage:hover .poster-art {
+  transform: scale(1.03);
+}
+
+.poster-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-2);
+  background: linear-gradient(160deg, #0d131c 0%, #05070a 100%);
+}
+.poster-placeholder strong {
+  font-family: var(--font-serif);
+  font-size: 24px;
+}
+
+.poster-overlay {
+  position: absolute;
+  inset: 0;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  background: linear-gradient(
+    to bottom,
+    transparent 62%,
+    rgba(4, 6, 10, 0.88) 100%
+  );
+  opacity: 0;
+  transition: opacity 0.25s var(--ease);
+  pointer-events: none;
+}
+
+.poster-stage:hover .poster-overlay,
+.poster-stage:focus-visible .poster-overlay {
+  opacity: 1;
+}
+
+.poster-overlay .poster-issue-tag {
+  display: none;
+}
+
+.poster-issue-tag {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 3px 9px;
+  background: rgba(7, 9, 12, 0.82);
+  border: 1px solid var(--signal);
+  color: var(--signal);
+}
+
+.poster-enter-pill {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 9px 12px;
+  background: var(--signal);
+  border: 1px solid var(--signal);
+  color: #fff;
+}
+
+/* Right Technical Dossier inside Showcase Card */
+.issue-dossier {
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+}
+
+.dossier-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.issue-meta-strip {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  color: var(--text-2);
+}
+
+.issue-no-chip {
+  color: var(--signal);
+  font-weight: 700;
+}
+
+.meta-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.status-pill {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border: 1px solid var(--line-strong);
+  color: var(--text-2);
+}
+.status-pill.tone-ok {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+.status-pill.tone-info {
+  border-color: var(--cyan);
+  color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.status-pill.tone-warn {
+  border-color: var(--amber);
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.issue-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.issue-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 32px;
+  line-height: 1.15;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+
+.issue-en {
+  margin-top: 4px;
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: var(--cyan);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag-chip {
+  font-size: 11px;
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.issue-logline {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-2);
+  max-width: 78ch;
+}
+
+/* 4-column adaptive technical telemetry grid */
+.tech-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+
+.tech-cell {
+  background: var(--surface-2);
+  padding: 9px 12px;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.tech-cell span {
+  font-size: 10px;
+}
+.tech-cell strong {
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dossier-lower-grid {
+  display: grid;
+  grid-template-columns: 0.85fr 1.35fr;
+  gap: 14px;
+}
+
+.dossier-subbox {
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+}
+
+.ledger-compact {
+  display: grid;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.ledger-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.issue-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.quick-phases {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.phase-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: 600 11.5px/1 var(--font-sans);
+  border-radius: 2px;
+  cursor: pointer;
+  transition:
+    border-color 0.16s var(--ease),
+    color 0.16s var(--ease),
+    background 0.16s var(--ease);
+}
+.phase-jump-btn:hover:not(:disabled) {
+  border-color: var(--signal);
+  color: var(--text);
+  background: var(--surface-3);
+}
+.phase-jump-btn .cond {
+  color: var(--signal);
+  font-size: 13px;
+}
+.phase-jump-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Poster Wall Mode (Multi-Issue Grid) */
+.poster-wall-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 18px;
+  padding: 20px 18px 24px;
+}
+
+.wall-poster-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  transition:
+    border-color 0.2s var(--ease),
+    transform 0.2s var(--ease);
+}
+.wall-poster-card:hover {
+  border-color: var(--signal);
+  transform: translateY(-2px);
+}
+
+.wall-poster-btn {
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+
+.wall-poster-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background: #040507;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+.wall-poster-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.5s var(--ease);
+}
+.wall-poster-card:hover .wall-poster-frame img {
+  transform: scale(1.03);
+}
+.wall-poster-frame .poster-issue-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+.wall-status {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: rgba(7, 9, 12, 0.85);
+}
+
+.wall-poster-meta {
+  padding: 13px 14px;
+  display: grid;
+  gap: 6px;
+}
+.wall-title-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.wall-title-row h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  color: var(--text);
+}
+.wall-en {
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--cyan);
+}
+.wall-specs {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-2);
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.wall-lut {
+  display: flex;
+  height: 4px;
+  gap: 2px;
+  margin-top: 2px;
+}
+.wall-lut span {
+  flex: 1;
+}
+
+@media (max-width: 1180px) {
+  .issue-showcase {
+    grid-template-columns: 1fr;
+  }
+  .poster-stage {
+    max-width: 420px;
+    margin: 0 auto;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .tech-matrix {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dossier-lower-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .lobby-search {
+    width: 100%;
+  }
+  .lobby-search:focus {
+    width: 100%;
+  }
+}
